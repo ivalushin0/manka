@@ -52,8 +52,12 @@ enum class Phase { IDLE, BASELINE, TESTING, DONE, CANCELLED, ERROR }
 private val bestFirst = compareByDescending<StrategyResult> { it.percent }
     .thenBy { it.avgMs.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE }
 
-/** Presets that exist on their own, not produced by a previous selection. */
-private val READY_SOURCES = setOf(PresetSource.STORE, PresetSource.USER, PresetSource.BUILTIN)
+/**
+ * Presets that exist on their own, not produced by a previous selection. AUTO is included: a
+ * strategy that already works on another network is a ready-made candidate for this one, and
+ * testing it does not create anything new.
+ */
+private val READY_SOURCES = setOf(PresetSource.STORE, PresetSource.USER, PresetSource.BUILTIN, PresetSource.AUTO)
 
 data class AutoState(
     val phase: Phase = Phase.IDLE,
