@@ -76,16 +76,20 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         val profile = status.ownProfile
         val engine = prefs.engine(profile)
-        // Only the sites the user chose for the selection. The saved healthTargets keep the sites of
-        // the groups that were selected once (and older versions kept the whole DPI test suite),
-        // which made "the strategy stopped working" alarms out of an unchanged 70 %.
+        // Only the sites the user chose, and only those the DPI engine is responsible for: Telegram
+        // goes through TG WS Proxy, WhatsApp through the Meta remap, Gemini through the server. Their
+        // sites used to fail "the strategy" no matter what it was.
         val custom = Targets.parseCustom(prefs.customSites)
-        val chosen = Targets.groups.filter { it.id in prefs.autoGroups }.flatMap { it.urls } + custom
-        val known = (Targets.groups.flatMap { it.urls } + custom).toSet()
+        val engineGroups = Targets.groups.filter { it.engine }
+        val chosen = engineGroups.filter { it.id in prefs.autoGroups }.flatMap { it.urls } + custom
+        val known = (engineGroups.flatMap { it.urls } + custom).toSet()
         val targets = chosen.distinct().ifEmpty {
             prefs.healthTargets.filter { it in known }.ifEmpty { Targets.groups.first { it.id == "youtube" }.urls }
         }
-        val sites = Checks.sites(targets, 1, prefs.autoTimeoutSec)
+        val previousRate = prefs.lastCheckRate
+        val hadPrevious = prefs.lastCheckTime > 0
+        // two requests per site: a single timeout used to swing the rate by tens of points
+        val sites = Checks.sites(targets, 2, prefs.autoTimeoutSec)
         val ok = sites.sumOf { it.ok }
         val total = sites.sumOf { it.total }.coerceAtLeast(1)
         val rate = ok * 100 / total
@@ -95,7 +99,8 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val serviceRates = runCatching { ServiceCheck.run(app, prefs.autoTimeoutSec) }.getOrNull()
 
         val expected = prefs.baselineRate(profile).takeIf { it > 0 } ?: 100
-        val degraded = rate < 50 && rate < expected - 25
+        // one bad measurement is noise (a network flap, a timeout); require two in a row
+        val degraded = rate < 50 && rate < expected - 25 && hadPrevious && previousRate < 50
         if (degraded) reselectMain(app, profile, status.ssid, engine, targets, rate)
         if (serviceRates != null && engine != Engine.BYEDPI) reselectServices(app, profile, status.ssid, engine, serviceRates)
         return Result.success()

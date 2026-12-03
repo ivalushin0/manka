@@ -109,6 +109,7 @@
     <string name="tgws_hide">Скрыть</string>
     <string name="tgws_link">Ссылка</string>
     <string name="tgws_copy_link">Копировать ссылку</string>
+    <string name="proxy_server_down">Сервер не отвечает</string>
     <string name="tgws_subtitle">прокси без VPN</string>
     <string name="tgws_port_busy">Порт %1$d занят: %2$s (PID %3$s).</string>
     <string name="tgws_port_busy_hint">Похоже, это официальное приложение TgWsProxy. Освободите порт, чтобы Telegram шёл через Manka.</string>
@@ -178,8 +179,8 @@
     <string name="auto_mode">Режим</string>
     <string name="auto_quick">Быстрый</string>
     <string name="auto_full">Полный</string>
-    <string name="auto_quick_hint">Около 20 проверенных стратегий, остановка после 3 идеальных. Пара минут.</string>
-    <string name="auto_full_hint">Весь каталог (60-100 стратегий). Может занять 10-20 минут.</string>
+    <string name="auto_quick_hint">Только готовые стратегии: текущая, установленные наборы из магазина и ваши пресеты. Новые не создаются, телефон остаётся онлайн.</string>
+    <string name="auto_full_hint">Все кандидаты, включая встроенные вариации (60-100 стратегий). Дольше, и только этот режим может создать новую стратегию.</string>
     <string name="auto_include_store">Проверить и установленные пресеты из магазина</string>
     <string name="auto_byebyedpi">Стратегии ByeByeDPI</string>
     <string name="auto_byebyedpi_hint">Проверить и список стратегий приложения ByeByeDPI (скачивается с их GitHub, обновляется раз в неделю)</string>

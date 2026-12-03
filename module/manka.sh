@@ -244,7 +244,10 @@ cmd_test_start() {
 	_engine=$1; _af=$2; _uid=$3
 	touch "$RUN/testing"
 	setup_dns
-	stop_engine
+	# the main engine keeps running: its traffic stays online during a selection. The test uid is
+	# moved to the test queue, so it is not desynced twice (see test_uid_skip).
+	echo "$_uid" > "$RUN/testing.uid"
+	test_uid_skip add "$_uid"
 	stop_daemon test
 	load_caps
 	case "$_engine" in
@@ -272,6 +275,9 @@ cmd_test_start() {
 cmd_test_stop() {
 	stop_daemon test
 	remove_test_rules
+	# the test uid returns to the main queue
+	[ -f "$RUN/testing.uid" ] && test_uid_skip del "$(cat "$RUN/testing.uid")"
+	rm -f "$RUN/testing.uid"
 	[ "$ENABLED" = 1 ] || stop_dns
 	echo ok
 }
@@ -317,6 +323,11 @@ case "$1" in
 	tgws-take-port) tgws_take_port ;;
 	test-start) shift; cmd_test_start "$@" ;;
 	test-stop) cmd_test_stop ;;
+	test-exclude)
+		test_uid_skip add "${2:-2000}"
+		echo "${2:-2000}" > "$RUN/testing.uid"
+		echo ok
+		;;
 	_supervise) shift; supervise "$@" ;;
 	_netwatch) netwatch ;;
 	*)

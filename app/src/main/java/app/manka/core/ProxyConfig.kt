@@ -80,9 +80,14 @@ object ProxyConfig {
         // no access log: it would list every site the proxied apps open
         putJsonObject("log") { put("loglevel", "warning"); put("access", "none") }
         // Xray's own resolver: Go cannot use Android's (no /etc/resolv.conf), the direct route and a
-        // server given by name failed with "lookup ... failed". DoH by IP, outside the bypass.
+        // server given by name failed with "lookup ... failed". Ask the module's dnsproxy first: it
+        // has a plain fallback for when Google's DoH is cut, and Xray (root) asks it directly. The
+        // DoH server stays as a backup for a module without dnsproxy.
         putJsonObject("dns") {
-            putJsonArray("servers") { add(JsonPrimitive("https+local://8.8.8.8/dns-query")); add(JsonPrimitive("https+local://1.1.1.1/dns-query")) }
+            putJsonArray("servers") {
+                add(JsonPrimitive("tcp://127.0.0.1:10853"))
+                add(JsonPrimitive("https+local://8.8.8.8/dns-query"))
+            }
             put("queryStrategy", "UseIPv4")
         }
         putJsonArray("inbounds") {

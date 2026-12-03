@@ -52,6 +52,9 @@ enum class Phase { IDLE, BASELINE, TESTING, DONE, CANCELLED, ERROR }
 private val bestFirst = compareByDescending<StrategyResult> { it.percent }
     .thenBy { it.avgMs.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE }
 
+/** Presets that exist on their own, not produced by a previous selection. */
+private val READY_SOURCES = setOf(PresetSource.STORE, PresetSource.USER, PresetSource.BUILTIN)
+
 data class AutoState(
     val phase: Phase = Phase.IDLE,
     /** Engines under test; more than one for "all engines". */
@@ -139,13 +142,19 @@ class AutoSelector(
             ?: presets.active(engine, request.profile)
         val list = mutableListOf(Strategies.Candidate(current.name, current.template, current, engine))
         if (request.includeStore && engine != Engine.BYEDPI) {
-            presets.all(engine).filter { it.source == PresetSource.STORE && it.id != current.id }
+            // ready-made strategies only: installed store kits, Manka's own curated presets and the
+            // user's presets; the generated variations come from the "full" mode below
+            presets.all(engine)
+                .filter { it.id != current.id && it.source in READY_SOURCES }
                 .forEach { list += Strategies.Candidate(it.name, it.template, it, engine) }
         }
         if (engine == Engine.BYEDPI) {
             external.forEach { list += Strategies.Candidate("ByeByeDPI: $it", it, null, engine) }
         }
-        list += Strategies.candidates(engine, request.full)
+        // Only the explicit "full" mode invents new variations on top of the downloaded kits and the
+        // user's presets. The normal run chooses among strategies that already exist, otherwise every
+        // selection wrote another auto preset and the list grew without getting better.
+        if (request.full) list += Strategies.candidates(engine, true)
         list.distinctBy { it.preset?.id ?: it.template }
     }
 
@@ -195,7 +204,9 @@ class AutoSelector(
         val brokenEngines = HashSet<Engine>()
         try {
             applier.writeConfig()
-            Module.run("engine-stop", 60)
+            // The main engine keeps running: the checker is taken out of the main queue by
+            // `test-exclude`, so the baseline is still "without bypass" while the apps stay online.
+            Module.run("test-exclude $uid", 30)
             val baseline = sites(1)
             _state.update { it.copy(baseline = baseline, phase = Phase.TESTING) }
 
@@ -298,8 +309,10 @@ class AutoSelector(
     ) {
         val engine = result.engine ?: presets.byId(result.presetId)?.engine ?: Engine.BYEDPI
         if (Profiles.isSsid(profile) && !label.isNullOrBlank()) prefs.rememberWifi(label)
+        // reuse any existing preset with the same command line (store, built-in, catalog, earlier
+        // auto): a selection must not add a duplicate copy of a strategy that is already there
         val preset = presets.byId(result.presetId)?.takeIf { it.engine == engine }
-            ?: presets.all(engine).firstOrNull { it.source == PresetSource.AUTO && it.template == result.template }
+            ?: presets.all(engine).firstOrNull { it.template == result.template }
             ?: Preset(
                 id = presets.newId("auto"),
                 engine = engine,

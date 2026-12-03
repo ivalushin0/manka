@@ -243,6 +243,23 @@ remove_test_rules() {
 	done
 }
 
+# Selection keeps the main engine running: the test uid is taken out of the main queue and sent to
+# the test one, so the apps keep their bypass while the strategies are measured.
+#   test_uid_skip add|del UID
+test_uid_skip() {
+	for _c in ipt ip6t; do
+		case "$1" in
+			add)
+				$_c -t mangle -C MANKA_OUT -m owner --uid-owner "$2" -j RETURN 2>/dev/null ||
+					$_c -t mangle -I MANKA_OUT 1 -m owner --uid-owner "$2" -j RETURN 2>/dev/null
+				;;
+			del)
+				while $_c -t mangle -D MANKA_OUT -m owner --uid-owner "$2" -j RETURN 2>/dev/null; do :; done
+				;;
+		esac
+	done
+}
+
 rules_ok() {
 	case "$ENGINE" in
 		zapret|zapret2) ipt -t mangle -C OUTPUT -j MANKA_OUT 2>/dev/null ;;

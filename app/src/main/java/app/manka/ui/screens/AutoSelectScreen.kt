@@ -128,7 +128,8 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
                 }
                 return@launch
             }
-            val urls = Targets.groups.filter { it.id in groups }.flatMap { it.urls }.toMutableList()
+            // Telegram is not served by the DPI engine (only TG WS Proxy), so it is not a target
+            val urls = Targets.groups.filter { it.engine && it.id in groups }.flatMap { it.urls }.toMutableList()
             if ("dpi" in groups) {
                 loadingSuite = true
                 urls += Targets.dpiSuite()
@@ -243,7 +244,7 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
                 if (advanced && !perService) item {
                     SectionCard(title = stringResource(R.string.auto_sites)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Targets.groups.forEach { g ->
+                            Targets.groups.filter { it.engine }.forEach { g ->
                                 FilterChip(
                                     selected = g.id in groups,
                                     onClick = { groups = if (g.id in groups) groups - g.id else groups + g.id },

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.manka.R
+import app.manka.autoselect.ServiceCheck
 import app.manka.core.ProxyConfig
 import app.manka.core.Root
 import app.manka.ui.Hint
@@ -189,6 +190,10 @@ fun proxyState(vm: MainViewModel): String {
         !status.proxyAvailable -> stringResource(R.string.proxy_unavailable)
         !prefs.proxy -> stringResource(R.string.proxy_off)
         vm.app.applier.proxyServer() == null -> stringResource(R.string.proxy_no_key)
+        // the Xray process can be up while its server is not: the last Gemini check goes through
+        // the proxy end to end and is the honest signal
+        status.proxyRunning && prefs.serviceStatusTime > 0 && prefs.serviceStatus[ServiceCheck.GEMINI] == 0 ->
+            stringResource(R.string.proxy_server_down)
         status.proxyRunning -> stringResource(R.string.proxy_running, prefs.proxyApps.size)
         else -> stringResource(R.string.proxy_not_running)
     }

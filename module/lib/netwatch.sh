@@ -29,10 +29,16 @@ netwatch() {
 		[ "$_sig" = "$_last" ] && continue
 		_last=$_sig
 		[ "$(current_key)" = "$(cat "$RUN/key" 2>/dev/null)" ] && continue
-		# let the routing settle, then re-check
-		sleep 2
+		# A flap (Wi-Fi -> mobile -> Wi-Fi in a few seconds) must not restart the engine and both
+		# proxies three times: apply only after the new key has held for ~8 s.
 		_k=$(current_key)
-		[ "$_k" = "$(cat "$RUN/key" 2>/dev/null)" ] && continue
+		_st=0
+		while [ $_st -lt 4 ]; do
+			sleep 2
+			[ "$(current_key)" = "$_k" ] || break
+			_st=$((_st + 1))
+		done
+		[ "$(current_key)" = "$_k" ] || continue
 		log "network changed: $_k"
 		sh "$SELF" net-apply </dev/null >/dev/null 2>&1
 		_last=$(net_sig)

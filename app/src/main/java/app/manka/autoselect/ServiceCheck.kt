@@ -86,7 +86,8 @@ object ServiceCheck {
             failed[WHATSAPP] = bad.map { host(it.url) }
         }
         if (prefs.tgws) {
-            val ok = status.tgwsRunning && Module.run("tgws-probe", 60).out.lines().any { it.trim() == "ok" }
+            // tgws-probe prints "ok: pid ..., port ..., uptime ..." (and route lines), not just "ok"
+            val ok = status.tgwsRunning && Module.run("tgws-probe", 60).out.lines().any { it.trim().startsWith("ok") }
             rates[TELEGRAM] = if (ok) 100 else 0
             failed[TELEGRAM] = emptyList()
         }

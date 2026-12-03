@@ -9,7 +9,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-data class TargetGroup(val id: String, @StringRes val title: Int, val urls: List<String>)
+/**
+ * [engine] false: the group is not served by the DPI engine, so it must not be used to select or
+ * judge a strategy (Telegram goes only through TG WS Proxy).
+ */
+data class TargetGroup(val id: String, @StringRes val title: Int, val urls: List<String>, val engine: Boolean = true)
 
 object Targets {
     val groups = listOf(
@@ -40,7 +44,8 @@ object Targets {
             "general", R.string.group_general,
             listOf(
                 "https://rutracker.org/",
-                "https://www.instagram.com/",
+                // not www.instagram.com: the web site is blocked by address while the app works,
+                // it kept dragging the rate down and did not depend on the strategy
                 "https://www.facebook.com/",
                 "https://x.com/",
                 "https://www.linkedin.com/",
@@ -94,6 +99,7 @@ object Targets {
                 "https://telegram.org/",
                 "https://t.me/",
             ),
+            engine = false,
         ),
     )
 

@@ -243,9 +243,21 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    val proxyDown = status.proxyRunning && prefs.serviceStatusTime > 0 &&
+                        prefs.serviceStatus[ServiceCheck.GEMINI] == 0
                     StatusPill(
-                        text = stringResource(if (status.proxyRunning) R.string.tgws_status_on else R.string.tgws_status_off),
-                        color = if (status.proxyRunning) StatusColors.ok else MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(
+                            when {
+                                proxyDown -> R.string.proxy_server_down
+                                status.proxyRunning -> R.string.tgws_status_on
+                                else -> R.string.tgws_status_off
+                            },
+                        ),
+                        color = when {
+                            proxyDown -> StatusColors.bad
+                            status.proxyRunning -> StatusColors.ok
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
                 Hint(proxyHomeTitle(vm))

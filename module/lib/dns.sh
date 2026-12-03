@@ -42,9 +42,11 @@ start_dnsproxy() {
 	# the Go runtime keeps far more memory than a DNS forwarder needs (190 MB seen)
 	export GOMEMLIMIT=48MiB GOGC=50
 	# no hosts file: Android applies it before a query leaves the phone, and ad-block hosts files
-	# (hundreds of thousands of lines) cost dnsproxy ~250 MB and seconds of CPU at every start
+	# (hundreds of thousands of lines) cost dnsproxy ~250 MB and seconds of CPU at every start.
+	# Plain DNS is a fallback for when the DoH upstream is cut (common on mobile and home ISPs):
+	# dnsproxy asks these only if the main upstreams fail, so blocked names are still resolved by DoH.
 	start_daemon dns "$BIN/dnsproxy" "" -l "$_lis" -p "$DNS_PORT" --cache --cache-optimistic --timeout=5s \
-		--hosts-file-enabled=false "$@"
+		--hosts-file-enabled=false -f 77.88.8.8:53 -f 8.8.8.8:53 "$@"
 	if [ "$(await_daemon dns | tail -n1)" = ok ] && dns_listening; then
 		echo "$_conf" > "$RUN/dns.conf"
 		return 0
@@ -69,6 +71,9 @@ setup_dns() {
 	[ "$(settings get global private_dns_mode 2>/dev/null)" = hostname ] || _dot=1
 	chain_init ipt nat MANKA_DNS OUTPUT || return 0
 	ipt -t nat -A MANKA_DNS -d 127.0.0.0/8 -j RETURN
+	# root is dnsproxy itself (its plain fallback must not be redirected back into a loop) and Xray,
+	# which now asks the local dnsproxy by address; other daemons do not resolve names
+	ipt -t nat -A MANKA_DNS -m owner --uid-owner 0 -j RETURN
 	# The Telegram proxy asks its own resolvers (see tgws_dns_args): a fallback to a public server
 	# must reach it, not be redirected back into a dnsproxy whose upstream is the thing that failed.
 	ipt -t nat -A MANKA_DNS -m owner --uid-owner "${TGWS_UID:-2000}" -j RETURN

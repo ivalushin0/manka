@@ -9,10 +9,27 @@ remove_meta() {
 	rm -f "$RUN/meta_ip"
 }
 
-# the first edge address that accepts a connection on this network
+# An edge is usable only when it answers TLS with a WhatsApp name. A TCP handshake is not enough:
+# on these networks the SYN gets through while the TLS to a WhatsApp SNI is cut, so `nc -z` picks a
+# dead edge and every WhatsApp connection goes there (the same trap as with Telegram's own front).
+# The check runs as the shell user, through the bypass, exactly like the WhatsApp apps' traffic.
+meta_edge_ok() {
+	if command -v curl >/dev/null 2>&1; then
+		_code=$(su "${TGWS_UID:-2000}" -G 3003 -c \
+			"curl -s -o /dev/null -m 8 -w '%{http_code}' --connect-to ::$1: https://g.whatsapp.net/" 2>/dev/null)
+		case "$_code" in
+			""|000) return 1 ;;
+			*) return 0 ;;
+		esac
+	fi
+	timeout 4 nc -z -w 3 "$1" 443 >/dev/null 2>&1
+}
+
+# the first edge address that really serves WhatsApp on this network
 pick_meta_edge() {
 	for _ip in $META_EDGES; do
-		timeout 4 nc -z -w 3 "$_ip" 443 >/dev/null 2>&1 && { echo "$_ip"; return 0; }
+		meta_edge_ok "$_ip" && { echo "$_ip"; return 0; }
+		log "meta: $_ip accepts TCP but not WhatsApp TLS"
 	done
 	return 1
 }
