@@ -61,3 +61,14 @@ setup_meta() {
 	echo "$_edge" > "$RUN/meta_ip"
 	log "meta: WhatsApp ($META_UIDS) goes to $_edge"
 }
+
+# The edge can die during the day (the ISP cuts another address): re-pick it when it stops answering
+# WhatsApp TLS. Called from the periodic check, so WhatsApp recovers without a network change.
+meta_check() {
+	[ "$META_FIX" = 1 ] && [ -n "$META_UIDS" ] || return 0
+	[ "$ENGINE" = byedpi ] && return 0
+	_cur=$(cat "$RUN/meta_ip" 2>/dev/null)
+	[ -n "$_cur" ] && meta_edge_ok "$_cur" && return 0
+	log "meta: edge ${_cur:-none} no longer answers WhatsApp, re-picking"
+	setup_meta
+}

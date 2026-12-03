@@ -321,6 +321,7 @@ case "$1" in
 	tgws-probe) tgws_probe ;;
 	tgws-port-owner) tgws_port_owner ;;
 	tgws-take-port) tgws_take_port ;;
+	meta-check) meta_check ;;
 	test-start) shift; cmd_test_start "$@" ;;
 	test-stop) cmd_test_stop ;;
 	test-exclude)

@@ -24,6 +24,7 @@ netwatch() {
 		if [ $_n -ge 180 ]; then
 			_n=0
 			sh "$SELF" tgws-check </dev/null >/dev/null 2>&1
+			sh "$SELF" meta-check </dev/null >/dev/null 2>&1
 		fi
 		_sig=$(net_sig)
 		[ "$_sig" = "$_last" ] && continue
