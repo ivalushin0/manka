@@ -67,6 +67,8 @@ setup_meta() {
 meta_check() {
 	[ "$META_FIX" = 1 ] && [ -n "$META_UIDS" ] || return 0
 	[ "$ENGINE" = byedpi ] && return 0
+	# during a selection the checker is outside the main queue, the TLS test would be misleading
+	[ -f "$RUN/testing" ] && return 0
 	_cur=$(cat "$RUN/meta_ip" 2>/dev/null)
 	[ -n "$_cur" ] && meta_edge_ok "$_cur" && return 0
 	log "meta: edge ${_cur:-none} no longer answers WhatsApp, re-picking"

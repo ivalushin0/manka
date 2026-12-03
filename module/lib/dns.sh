@@ -26,12 +26,16 @@ start_dnsproxy() {
 	[ -x "$BIN/dnsproxy" ] || { log "dnsproxy missing, reinstall the module"; return 1; }
 	_lis=127.0.0.1
 	[ "$HOTSPOT" = 1 ] && _lis=0.0.0.0
-	_conf="$_lis $DNS_PORT $DNS_DOH"
+	# the fallback list is part of the signature: a module update with new fallbacks restarts dnsproxy
+	# DoH only: a plain :53 fallback would be redirected back into dnsproxy (a loop)
+	_fb="https://1.1.1.1/dns-query https://94.140.14.14/dns-query"
+	_conf="$_lis $DNS_PORT $DNS_DOH fb3"
 	if is_running dns && [ "$(cat "$RUN/dns.conf" 2>/dev/null)" = "$_conf" ]; then
 		return 0
 	fi
 	set --
 	for _u in $DNS_DOH; do set -- "$@" -u "$_u"; done
+	for _u in $_fb; do set -- "$@" -f "$_u"; done
 	[ $# -gt 0 ] || return 1
 	# Go reads CA certificates from here (the APEX copy is the up-to-date one on Android 14+)
 	_cd=
@@ -43,10 +47,10 @@ start_dnsproxy() {
 	export GOMEMLIMIT=48MiB GOGC=50
 	# no hosts file: Android applies it before a query leaves the phone, and ad-block hosts files
 	# (hundreds of thousands of lines) cost dnsproxy ~250 MB and seconds of CPU at every start.
-	# Plain DNS is a fallback for when the DoH upstream is cut (common on mobile and home ISPs):
-	# dnsproxy asks these only if the main upstreams fail, so blocked names are still resolved by DoH.
-	start_daemon dns "$BIN/dnsproxy" "" -l "$_lis" -p "$DNS_PORT" --cache --cache-optimistic --timeout=5s \
-		--hosts-file-enabled=false -f 77.88.8.8:53 -f 8.8.8.8:53 "$@"
+	# The fallback is used only when the chosen DoH upstream is cut (common on mobile and home ISPs):
+	# another provider answers then, so blocked names keep resolving.
+	start_daemon dns "$BIN/dnsproxy" "" -l "$_lis" -p "$DNS_PORT" --cache --cache-optimistic --timeout=2s \
+		--upstream-mode=parallel --hosts-file-enabled=false "$@"
 	if [ "$(await_daemon dns | tail -n1)" = ok ] && dns_listening; then
 		echo "$_conf" > "$RUN/dns.conf"
 		return 0
@@ -71,11 +75,11 @@ setup_dns() {
 	[ "$(settings get global private_dns_mode 2>/dev/null)" = hostname ] || _dot=1
 	chain_init ipt nat MANKA_DNS OUTPUT || return 0
 	ipt -t nat -A MANKA_DNS -d 127.0.0.0/8 -j RETURN
-	# root is dnsproxy itself (its plain fallback must not be redirected back into a loop) and Xray,
-	# which now asks the local dnsproxy by address; other daemons do not resolve names
-	ipt -t nat -A MANKA_DNS -m owner --uid-owner 0 -j RETURN
 	# The Telegram proxy asks its own resolvers (see tgws_dns_args): a fallback to a public server
 	# must reach it, not be redirected back into a dnsproxy whose upstream is the thing that failed.
+	# Root is NOT excluded: the system resolver (netd) runs as root, and excluding it sent every
+	# app's DNS past dnsproxy to the ISP (blocked names broke while the "bypass" looked fine).
+	# dnsproxy's own fallbacks are DoH (port 443), which this chain does not touch.
 	ipt -t nat -A MANKA_DNS -m owner --uid-owner "${TGWS_UID:-2000}" -j RETURN
 	if [ "$_to" = local ]; then
 		ipt -t nat -A MANKA_DNS -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
