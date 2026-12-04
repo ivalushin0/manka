@@ -225,6 +225,10 @@
     <string name="store_installed_version">Установлено: %1$s</string>
     <string name="store_available_version">В сети: %1$s</string>
     <string name="store_up_to_date">Установлена актуальная версия</string>
+    <string name="store_checking_version">Проверяю, есть ли новая версия…</string>
+    <string name="store_check_failed">Не удалось проверить версию: GitHub не ответил.</string>
+    <string name="store_retry">Повторить</string>
+    <string name="store_update_to">Обновить до %1$s</string>
     <string name="store_subscription_version">Обновляется автоматически (раз в 3 дня)</string>
     <string name="store_list_path">Используйте в своих стратегиях как $LISTS/%1$s.txt</string>
     <string name="store_bundled">Встроен в модуль Manka</string>

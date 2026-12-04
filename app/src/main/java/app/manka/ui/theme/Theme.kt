@@ -3,60 +3,85 @@ package app.manka.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
- * Manka's own palette, the same tokens as the PC build (Manka-UI, app/src/app.css): a dark navy
- * background, cards with a thin border, violet and cyan accents. It replaces the dynamic Material 3
- * colours: the two apps should look like one product, and a wallpaper-generated palette cannot do
- * that. Keep in sync with docs/DESIGN.md.
+ * Material 3 Expressive, the vibrant dark scheme of variant 1: violet primary, lavender containers,
+ * pink tertiary, neutral surfaces with clear tonal steps. The app is dark-only; dynamic color is
+ * off so the two builds (Android and PC) keep one identity.
  */
 private val Manka = darkColorScheme(
-    primary = Color(0xFF8B6DFF),
-    onPrimary = Color(0xFF140A33),
-    primaryContainer = Color(0xFF2A2350),
-    onPrimaryContainer = Color(0xFFDDD6FF),
-    secondary = Color(0xFF22D3EE),
-    onSecondary = Color(0xFF00272E),
-    secondaryContainer = Color(0xFF123844),
-    onSecondaryContainer = Color(0xFFB8F4FF),
-    tertiary = Color(0xFF7C5CFF),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFF232043),
-    onTertiaryContainer = Color(0xFFD9D2FF),
-    background = Color(0xFF0A0E17),
-    onBackground = Color(0xFFE8EEFC),
-    surface = Color(0xFF0A0E17),
-    onSurface = Color(0xFFE8EEFC),
-    surfaceVariant = Color(0xFF172134),
-    onSurfaceVariant = Color(0xFF93A1BD),
-    surfaceContainerLowest = Color(0xFF080B12),
-    surfaceContainerLow = Color(0xFF0F1522),
-    surfaceContainer = Color(0xFF131B2B),
-    surfaceContainerHigh = Color(0xFF172134),
-    surfaceContainerHighest = Color(0xFF1B2538),
-    outline = Color(0xFF223049),
-    outlineVariant = Color(0xFF1B2538),
-    error = Color(0xFFEF4444),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFF3A1618),
-    onErrorContainer = Color(0xFFFCA5A5),
-    inverseSurface = Color(0xFFE8EEFC),
-    inverseOnSurface = Color(0xFF131B2B),
+    primary = Color(0xFFD0BCFF),
+    onPrimary = Color(0xFF381E72),
+    primaryContainer = Color(0xFF4F378B),
+    onPrimaryContainer = Color(0xFFEADDFF),
+    inversePrimary = Color(0xFF6750A4),
+    secondary = Color(0xFFCCC2DC),
+    onSecondary = Color(0xFF332D41),
+    secondaryContainer = Color(0xFF4A4458),
+    onSecondaryContainer = Color(0xFFE8DEF8),
+    tertiary = Color(0xFFEFB8C8),
+    onTertiary = Color(0xFF492532),
+    tertiaryContainer = Color(0xFF633B48),
+    onTertiaryContainer = Color(0xFFFFD8E4),
+    background = Color(0xFF141218),
+    onBackground = Color(0xFFE6E0E9),
+    surface = Color(0xFF141218),
+    onSurface = Color(0xFFE6E0E9),
+    surfaceVariant = Color(0xFF49454F),
+    onSurfaceVariant = Color(0xFFCAC4D0),
+    surfaceContainerLowest = Color(0xFF0F0D13),
+    surfaceContainerLow = Color(0xFF1D1B20),
+    surfaceContainer = Color(0xFF211F26),
+    surfaceContainerHigh = Color(0xFF2B2930),
+    surfaceContainerHighest = Color(0xFF36343B),
+    outline = Color(0xFF938F99),
+    outlineVariant = Color(0xFF49454F),
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
+    errorContainer = Color(0xFF8C1D18),
+    onErrorContainer = Color(0xFFF9DEDC),
+    inverseSurface = Color(0xFFE6E0E9),
+    inverseOnSurface = Color(0xFF313033),
+    scrim = Color(0xFF000000),
 )
 
+/** M3 Expressive shape scale: large containers are 28, cards 28, fields 16. */
 private val MankaShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
+
+/**
+ * Expressive typography: display and headline styles are heavy (700-800), titles are semibold.
+ * Body and label styles keep the base weights so long lists stay calm.
+ */
+private val MankaTypography = Typography().let { base ->
+    base.copy(
+        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
 
 @Composable
 fun MankaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Manka, shapes = MankaShapes, content = content)
+    MaterialTheme(
+        colorScheme = Manka,
+        shapes = MankaShapes,
+        typography = MankaTypography,
+        content = content,
+    )
 }

@@ -7,7 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,42 +20,35 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import app.manka.core.NetLists
-import app.manka.core.ProxyConfig
-import app.manka.ui.Banner
-import app.manka.ui.BannerKind
-import app.manka.ui.StatusColors
-import app.manka.ui.StatusPill
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -60,17 +57,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import app.manka.R
-import app.manka.core.Engine
-import app.manka.core.Module
-import app.manka.core.Profiles
-import app.manka.core.Services
 import app.manka.autoselect.ServiceCheck
 import app.manka.autoselect.Targets
+import app.manka.core.Engine
+import app.manka.core.Module
+import app.manka.core.NetLists
+import app.manka.core.Profiles
+import app.manka.core.ProxyConfig
+import app.manka.core.Services
 import app.manka.switchTab
+import app.manka.ui.Banner
+import app.manka.ui.BannerKind
 import app.manka.ui.Hint
 import app.manka.ui.MainViewModel
 import app.manka.ui.ScreenScaffold
 import app.manka.ui.SectionCard
+import app.manka.ui.StatusColors
+import app.manka.ui.StatusPill
 
 @Composable
 fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
@@ -137,18 +140,23 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
             val servicesOk = shown.values.all { it >= 100 }
             val okCount = shown.values.count { it >= 100 }
 
-            SectionCard(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            SectionCard(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                val onHero = MaterialTheme.colorScheme.onPrimaryContainer
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
                             stringResource(if (prefs.enabled) R.string.home_state_on else R.string.home_state_off),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.displaySmall,
+                            maxLines = 2,
                         )
                         // the preset name can be a whole strategy line: keep the card to one short line
                         Hint(
                             "${engine.title} · ${profileTitle(vm, own)}" +
                                 if (running) " · ${stringResource(R.string.doctor_rules)}" else "",
+                            color = onHero.copy(alpha = 0.8f),
                         )
                     }
                     Switch(
@@ -162,33 +170,38 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
                         if (shown.isEmpty()) "—" else "$okCount/${shown.size}",
                         stringResource(R.string.home_stat_services),
                         Modifier.weight(1f),
+                        labelColor = onHero.copy(alpha = 0.75f),
                     )
                     Stat(
                         if (!prefs.tgws) "—" else if (status.tgwsRunning) "ok" else "—",
                         stringResource(R.string.home_stat_telegram),
                         Modifier.weight(1f),
+                        labelColor = onHero.copy(alpha = 0.75f),
                     )
                     Stat(
                         lastCheckShort(prefs.serviceStatusTime),
                         stringResource(R.string.home_stat_checked),
                         Modifier.weight(1f),
+                        labelColor = onHero.copy(alpha = 0.75f),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { vm.pickedProfile.value = null; nav.navigate("profile") },
                         modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = onHero),
+                        border = BorderStroke(1.dp, onHero.copy(alpha = 0.5f)),
                     ) { Text(stringResource(R.string.profile_open)) }
                     Button(onClick = { nav.switchTab("auto") }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.strategy_autoselect))
                     }
                 }
-                if (running && !servicesOk) Hint(stringResource(R.string.state_partial))
+                if (running && !servicesOk) Hint(stringResource(R.string.state_partial), color = onHero.copy(alpha = 0.8f))
                 if (prefs.enabled && status.usable && !status.hasNfqueue && engine != Engine.BYEDPI) {
-                    Hint(stringResource(R.string.no_nfqueue))
+                    Hint(stringResource(R.string.no_nfqueue), color = onHero.copy(alpha = 0.8f))
                 }
                 if (prefs.enabled && status.failed.isNotEmpty()) {
-                    Hint(stringResource(R.string.state_failed, status.failed.joinToString()))
+                    Hint(stringResource(R.string.state_failed, status.failed.joinToString()), color = onHero.copy(alpha = 0.8f))
                 }
             }
 
@@ -295,13 +308,18 @@ fun profileTitle(vm: MainViewModel, key: String): String = when {
 
 /** A big value with a small caption, as in the PC build's home stats. */
 @Composable
-private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+private fun Stat(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    labelColor: Color = Color.Unspecified,
+) {
     Column(modifier) {
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1)
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (labelColor == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else labelColor,
             maxLines = 1,
         )
     }

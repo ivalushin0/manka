@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,9 +23,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,18 +36,22 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.manka.R
 import app.manka.core.NetLists
 import app.manka.store.StoreCategory
 import app.manka.store.StoreItem
 import app.manka.ui.Hint
+import app.manka.ui.HintStyle
 import app.manka.ui.MainViewModel
 import app.manka.ui.ScreenScaffold
 import app.manka.ui.SectionCard
+import app.manka.ui.StatusColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,12 +80,16 @@ fun StoreScreen(vm: MainViewModel) {
         },
     ) { pad ->
         Column(Modifier.fillMaxSize()) {
-            PrimaryTabRow(selectedTabIndex = tab) {
+            // a segmented pill instead of a tab row: the expressive way to switch store sections
+            SingleChoiceSegmentedButtonRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
                 categories.forEachIndexed { i, c ->
-                    Tab(
+                    SegmentedButton(
                         selected = tab == i,
                         onClick = { tab = i },
-                        text = {
+                        shape = SegmentedButtonDefaults.itemShape(index = i, count = categories.size),
+                        label = {
                             Text(
                                 stringResource(
                                     when (c) {
@@ -89,6 +98,8 @@ fun StoreScreen(vm: MainViewModel) {
                                         else -> R.string.store_components
                                     },
                                 ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                     )
@@ -140,6 +151,7 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
     var installed by remember(item.storeId) { mutableStateOf(vm.store.installedVersion(item)) }
     var available by remember(item.storeId) { mutableStateOf<String?>(null) }
     var checking by remember(item.storeId) { mutableStateOf(false) }
+    var checkFailed by remember(item.storeId) { mutableStateOf(false) }
     var refresh by remember(item.storeId) { mutableIntStateOf(0) }
     val subscription = item.versionControl == "subscription"
 
@@ -148,7 +160,11 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
     LaunchedEffect(item.storeId, refresh) {
         if (item.support == StoreItem.Support.INSTALL && !subscription && installed != null) {
             checking = true
-            available = runCatching { vm.store.latestRelease(item).tag }.getOrNull()
+            checkFailed = false
+            available = null
+            val result = runCatching { vm.store.latestRelease(item).tag }
+            available = result.getOrNull()
+            checkFailed = result.isFailure
             checking = false
         }
     }
@@ -168,10 +184,14 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                 )
             }
         }
+        val inst = installed
+        val avail = available
+        val updateAvailable = !subscription && inst != null && avail != null && avail != inst
+        val upToDate = !subscription && inst != null && avail != null && avail == inst
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             when (item.support) {
                 StoreItem.Support.INSTALL -> {
-                    if (installed == null) {
+                    if (inst == null) {
                         Button(enabled = enabled, onClick = {
                             vm.op(R.string.store_install_failed) {
                                 vm.store.install(item)
@@ -181,11 +201,10 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                             refresh++
                         }) { Text(stringResource(R.string.install)) }
                     } else {
-                        val upToDate = !subscription && available != null && available == installed
-                        if (upToDate) {
-                            Hint(stringResource(R.string.store_up_to_date))
-                        } else {
-                            OutlinedButton(enabled = enabled && !checking, onClick = {
+                        // "Update" only when the store really has a newer version: a button that is
+                        // always there tells nothing and makes people skip updates.
+                        if (updateAvailable) {
+                            Button(enabled = enabled, onClick = {
                                 vm.op(R.string.store_install_failed) {
                                     vm.store.install(item)
                                     vm.say(R.string.store_updated, item.shortName)
@@ -193,8 +212,10 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                                 installed = vm.store.installedVersion(item)
                                 available = installed
                                 refresh++
-                            }) { Text(stringResource(R.string.update)) }
-                            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            }) {
+                                Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text(stringResource(R.string.store_update_to, avail), modifier = Modifier.padding(start = 8.dp))
+                            }
                         }
                         TextButton(enabled = enabled, onClick = {
                             vm.op { vm.store.remove(item) }
@@ -212,15 +233,28 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                 }
             }
         }
-        val inst = installed
-        val avail = available
         if (inst != null) {
-            if (subscription) {
-                Hint(stringResource(R.string.store_subscription_version))
-            } else {
-                Hint(stringResource(R.string.store_installed_version, inst))
-                if (avail != null && avail != inst) {
-                    Hint(stringResource(R.string.store_available_version, avail))
+            when {
+                subscription -> Hint(stringResource(R.string.store_subscription_version))
+                checking -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Hint(stringResource(R.string.store_checking_version), Modifier.padding(start = 8.dp))
+                }
+                checkFailed -> {
+                    Hint(stringResource(R.string.store_check_failed))
+                    TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.store_retry)) }
+                }
+                else -> {
+                    Hint(stringResource(R.string.store_installed_version, inst))
+                    if (updateAvailable) {
+                        Hint(stringResource(R.string.store_available_version, avail))
+                    } else if (upToDate) {
+                        Text(
+                            stringResource(R.string.store_up_to_date),
+                            style = HintStyle,
+                            color = StatusColors.ok,
+                        )
+                    }
                 }
             }
         }

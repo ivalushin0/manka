@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,11 +68,11 @@ fun ScreenScaffold(
                 TopAppBar(
                     title = {
                         Column {
-                            Text(title)
+                            Text(title, style = MaterialTheme.typography.headlineSmall)
                             if (subtitle != null) {
                                 Text(
                                     subtitle,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -85,6 +86,10 @@ fun ScreenScaffold(
                         }
                     },
                     actions = { actions() },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                    ),
                 )
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
@@ -100,13 +105,14 @@ fun SectionCard(
     modifier: Modifier = Modifier,
     title: String? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    contentColor: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title != null) {
@@ -146,8 +152,13 @@ fun Mono(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VA
 }
 
 @Composable
-fun Hint(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = HintStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun Hint(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    Text(
+        text,
+        modifier,
+        style = HintStyle,
+        color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else color,
+    )
 }
 
 /** Hints and subtitles: a little larger than bodySmall (12 sp read poorly in the dark theme). */
@@ -174,7 +185,7 @@ fun FoldCard(
     var open by rememberSaveable(title) { mutableStateOf(initiallyOpen) }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {

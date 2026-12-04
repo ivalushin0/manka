@@ -10,30 +10,51 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -100,6 +121,9 @@ private val tabs = listOf(
     Tab("settings", R.string.tab_settings, Icons.Filled.Settings),
 )
 
+/** Height under the content for the floating navigation pill. */
+private val PillSpace = 96.dp
+
 @Composable
 private fun MankaNav(vm: MainViewModel) {
     val nav = rememberNavController()
@@ -113,52 +137,114 @@ private fun MankaNav(vm: MainViewModel) {
 
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom),
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
+        snackbarHost = {
+            SnackbarHost(snackbar, modifier = Modifier.padding(bottom = if (topLevel) PillSpace else 0.dp))
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            NavHost(
+                nav,
+                startDestination = "home",
+                modifier = Modifier.fillMaxSize().padding(bottom = if (topLevel) PillSpace else 0.dp),
+            ) {
+                composable("home") { HomeScreen(vm, nav) }
+                composable("auto") { AutoSelectScreen(vm, nav) }
+                composable("store") { StoreScreen(vm) }
+                composable("settings") { SettingsScreen(vm, nav) }
+                composable("telegram") { TelegramScreen(vm) { nav.popBackStack() } }
+                composable("doctor") { DoctorScreen(vm) { nav.popBackStack() } }
+                composable("apps") { AppsScreen(vm) { nav.popBackStack() } }
+                composable("proxy") { ProxyScreen(vm, nav) }
+                composable("proxy_apps") { ProxyAppsScreen(vm) { nav.popBackStack() } }
+                composable("profile") { ProfileScreen(vm, nav) }
+                composable("logs") { LogsScreen(vm) { nav.popBackStack() } }
+                composable(
+                    "presets/{engine}/{net}?service={service}",
+                    arguments = listOf(
+                        navArgument("engine") { type = NavType.StringType },
+                        navArgument("net") { type = NavType.StringType },
+                        navArgument("service") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    ),
+                ) { e ->
+                    val engine = Engine.of(e.arguments?.getString("engine")) ?: Engine.BYEDPI
+                    val profile = e.arguments?.getString("net") ?: "wifi"
+                    PresetsScreen(vm, engine, profile, e.arguments?.getString("service")) { nav.popBackStack() }
+                }
+                composable("history") { HistoryScreen(vm, nav) { nav.popBackStack() } }
+                composable(
+                    "history/{id}",
+                    arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                ) { e ->
+                    HistoryRunScreen(vm, e.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
+                }
+            }
+
             if (topLevel) {
-                NavigationBar {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = route == tab.route,
-                            onClick = { nav.switchTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.label)) },
+                // Google Photos style: the bar floats above the content, the selected destination
+                // expands into a capsule with its label, the rest stay icons.
+                NavigationPill(
+                    route = route,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+                    onSelect = { nav.switchTab(it) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationPill(route: String?, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shadowElevation = 18.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            tabs.forEach { tab ->
+                val selected = route == tab.route
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { if (!selected) onSelect(tab.route) }
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+                        )
+                        .padding(horizontal = if (selected) 15.dp else 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        tab.icon,
+                        contentDescription = stringResource(tab.label),
+                        modifier = Modifier.size(22.dp),
+                        tint = if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = selected,
+                        enter = expandHorizontally() + fadeIn(),
+                        exit = shrinkHorizontally() + fadeOut(),
+                    ) {
+                        Text(
+                            stringResource(tab.label),
+                            modifier = Modifier.padding(start = 7.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
                         )
                     }
                 }
-            }
-        },
-    ) { padding ->
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(padding)) {
-            composable("home") { HomeScreen(vm, nav) }
-            composable("auto") { AutoSelectScreen(vm, nav) }
-            composable("store") { StoreScreen(vm) }
-            composable("settings") { SettingsScreen(vm, nav) }
-            composable("telegram") { TelegramScreen(vm) { nav.popBackStack() } }
-            composable("doctor") { DoctorScreen(vm) { nav.popBackStack() } }
-            composable("apps") { AppsScreen(vm) { nav.popBackStack() } }
-            composable("proxy") { ProxyScreen(vm, nav) }
-            composable("proxy_apps") { ProxyAppsScreen(vm) { nav.popBackStack() } }
-            composable("profile") { ProfileScreen(vm, nav) }
-            composable("logs") { LogsScreen(vm) { nav.popBackStack() } }
-            composable(
-                "presets/{engine}/{net}?service={service}",
-                arguments = listOf(
-                    navArgument("engine") { type = NavType.StringType },
-                    navArgument("net") { type = NavType.StringType },
-                    navArgument("service") { type = NavType.StringType; nullable = true; defaultValue = null },
-                ),
-            ) { e ->
-                val engine = Engine.of(e.arguments?.getString("engine")) ?: Engine.BYEDPI
-                val profile = e.arguments?.getString("net") ?: "wifi"
-                PresetsScreen(vm, engine, profile, e.arguments?.getString("service")) { nav.popBackStack() }
-            }
-            composable("history") { HistoryScreen(vm, nav) { nav.popBackStack() } }
-            composable(
-                "history/{id}",
-                arguments = listOf(navArgument("id") { type = NavType.StringType }),
-            ) { e ->
-                HistoryRunScreen(vm, e.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
             }
         }
     }
