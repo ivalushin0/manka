@@ -212,13 +212,15 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                 }
             }
         }
-        if (installed != null) {
+        val inst = installed
+        val avail = available
+        if (inst != null) {
             if (subscription) {
                 Hint(stringResource(R.string.store_subscription_version))
             } else {
-                Hint(stringResource(R.string.store_installed_version, installed))
-                if (available != null && available != installed) {
-                    Hint(stringResource(R.string.store_available_version, available))
+                Hint(stringResource(R.string.store_installed_version, inst))
+                if (avail != null && avail != inst) {
+                    Hint(stringResource(R.string.store_available_version, avail))
                 }
             }
         }
