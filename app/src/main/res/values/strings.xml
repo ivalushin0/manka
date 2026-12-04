@@ -219,15 +219,23 @@
     <string name="store_configs">Presets</string>
     <string name="store_lists">Lists</string>
     <string name="store_components">Components</string>
-    <string name="store_hint">Catalogue of CDPI UI (Storik4pro/CDPIUI-Store). Preset kits are bundled with the app and can be updated online.</string>
+    <string name="store_hint">Catalogue of CDPI UI (Storik4pro/CDPIUI-Store). Only what works on Android is shown: Windows-only components are hidden.</string>
     <string name="store_by">by %1$s</string>
     <string name="store_installed">%1$s installed</string>
     <string name="store_updated">%1$s updated</string>
     <string name="store_install_failed">Installation failed: %1$s</string>
     <string name="store_installed_version">Installed: %1$s</string>
+    <string name="store_available_version">Available: %1$s</string>
+    <string name="store_up_to_date">The current version is installed</string>
+    <string name="store_subscription_version">Updated automatically (every 3 days)</string>
     <string name="store_list_path">Use in your strategies as $LISTS/%1$s.txt</string>
     <string name="store_bundled">Built into the Manka module</string>
     <string name="store_unsupported">Windows only</string>
+    <string name="store_lists_card">Manka lists</string>
+    <string name="store_lists_version">Version %1$d · updated %2$s</string>
+    <string name="store_lists_never">Not updated yet</string>
+    <string name="store_lists_auto">Updated automatically once a day.</string>
+    <string name="store_auto_hint">Installed kits update in the background every 3 days (Settings → Automatic kit updates). Manka lists update once a day.</string>
 
     <!-- apps -->
     <string name="apps_title">Apps</string>

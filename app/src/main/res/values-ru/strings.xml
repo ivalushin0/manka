@@ -217,15 +217,23 @@
     <string name="store_configs">Пресеты</string>
     <string name="store_lists">Списки</string>
     <string name="store_components">Компоненты</string>
-    <string name="store_hint">Каталог CDPI UI (Storik4pro/CDPIUI-Store). Наборы пресетов уже встроены в приложение, их можно обновить из сети.</string>
+    <string name="store_hint">Каталог CDPI UI (Storik4pro/CDPIUI-Store). Показано только то, что работает на Android: компоненты для Windows скрыты.</string>
     <string name="store_by">автор: %1$s</string>
     <string name="store_installed">%1$s установлен</string>
     <string name="store_updated">%1$s обновлён</string>
     <string name="store_install_failed">Не удалось установить: %1$s</string>
     <string name="store_installed_version">Установлено: %1$s</string>
+    <string name="store_available_version">В сети: %1$s</string>
+    <string name="store_up_to_date">Установлена актуальная версия</string>
+    <string name="store_subscription_version">Обновляется автоматически (раз в 3 дня)</string>
     <string name="store_list_path">Используйте в своих стратегиях как $LISTS/%1$s.txt</string>
     <string name="store_bundled">Встроен в модуль Manka</string>
     <string name="store_unsupported">Только для Windows</string>
+    <string name="store_lists_card">Списки Manka</string>
+    <string name="store_lists_version">Версия %1$d · обновлены %2$s</string>
+    <string name="store_lists_never">Ещё не обновлялись</string>
+    <string name="store_lists_auto">Обновляются автоматически раз в день.</string>
+    <string name="store_auto_hint">Установленные наборы обновляются в фоне раз в 3 дня (Настройки → Автообновление наборов). Списки Manka — раз в день.</string>
 
     <!-- apps -->
     <string name="apps_title">Приложения</string>

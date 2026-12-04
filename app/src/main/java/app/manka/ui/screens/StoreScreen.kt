@@ -2,6 +2,7 @@ package app.manka.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,12 +10,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.manka.R
+import app.manka.core.NetLists
 import app.manka.store.StoreCategory
 import app.manka.store.StoreItem
 import app.manka.ui.Hint
@@ -90,9 +94,14 @@ fun StoreScreen(vm: MainViewModel) {
                     )
                 }
             }
-            val shown = items.filter { it.category == categories[tab] }
+            // Windows-only components of the CDPI UI store cannot work here: do not show them at all
+            val shown = items.filter {
+                it.category == categories[tab] && it.support != StoreItem.Support.UNSUPPORTED
+            }
             LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Hint(stringResource(R.string.store_hint)) }
+                if (categories[tab] == StoreCategory.SUBSCRIPTIONS) item { MankaListsCard(vm) }
+                item { Hint(stringResource(R.string.store_auto_hint)) }
                 items(shown, key = { it.storeId }) { item ->
                     StoreItemCard(vm, item, version, enabled = !busy && status.usable)
                 }
@@ -101,12 +110,49 @@ fun StoreScreen(vm: MainViewModel) {
     }
 }
 
+/** The lists that ship with Manka (blocked Meta ranges, Telegram's CF domains...), not the store. */
+@Composable
+private fun MankaListsCard(vm: MainViewModel) {
+    val version by vm.prefs.version.collectAsState()
+    val lists = remember(version) { NetLists.current(vm.prefs) }
+    val time = remember(version) { vm.prefs.netListsTime }
+    SectionCard(title = stringResource(R.string.store_lists_card)) {
+        if (time > 0) {
+            Hint(
+                stringResource(
+                    R.string.store_lists_version,
+                    lists.version,
+                    DateUtils.getRelativeTimeSpanString(time).toString(),
+                ),
+            )
+        } else {
+            Hint(stringResource(R.string.store_lists_never))
+        }
+        Hint(stringResource(R.string.store_lists_auto))
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_PARAMETER") version: Int, enabled: Boolean) {
     val context = LocalContext.current
     var more by remember { mutableStateOf(false) }
-    val installed = vm.store.installedVersion(item)
+    var installed by remember(item.storeId) { mutableStateOf(vm.store.installedVersion(item)) }
+    var available by remember(item.storeId) { mutableStateOf<String?>(null) }
+    var checking by remember(item.storeId) { mutableStateOf(false) }
+    var refresh by remember(item.storeId) { mutableIntStateOf(0) }
+    val subscription = item.versionControl == "subscription"
+
+    // What the store has now: one GitHub API call per installed kit (not for the list subscriptions,
+    // their version is "latest" by design)
+    LaunchedEffect(item.storeId, refresh) {
+        if (item.support == StoreItem.Support.INSTALL && !subscription && installed != null) {
+            checking = true
+            available = runCatching { vm.store.latestRelease(item).tag }.getOrNull()
+            checking = false
+        }
+    }
+
     SectionCard(title = item.shortName) {
         Hint(stringResource(R.string.store_by, item.developer))
         if (item.smallDescription.isNotBlank()) Text(item.smallDescription, style = MaterialTheme.typography.bodyMedium)
@@ -131,21 +177,34 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                                 vm.store.install(item)
                                 vm.say(R.string.store_installed, item.shortName)
                             }
+                            installed = vm.store.installedVersion(item)
+                            refresh++
                         }) { Text(stringResource(R.string.install)) }
                     } else {
-                        OutlinedButton(enabled = enabled, onClick = {
-                            vm.op(R.string.store_install_failed) {
-                                vm.store.install(item)
-                                vm.say(R.string.store_updated, item.shortName)
-                            }
-                        }) { Text(stringResource(R.string.update)) }
-                        TextButton(enabled = enabled, onClick = { vm.op { vm.store.remove(item) } }) {
-                            Text(stringResource(R.string.delete))
+                        val upToDate = !subscription && available != null && available == installed
+                        if (upToDate) {
+                            Hint(stringResource(R.string.store_up_to_date))
+                        } else {
+                            OutlinedButton(enabled = enabled && !checking, onClick = {
+                                vm.op(R.string.store_install_failed) {
+                                    vm.store.install(item)
+                                    vm.say(R.string.store_updated, item.shortName)
+                                }
+                                installed = vm.store.installedVersion(item)
+                                available = installed
+                                refresh++
+                            }) { Text(stringResource(R.string.update)) }
+                            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         }
+                        TextButton(enabled = enabled, onClick = {
+                            vm.op { vm.store.remove(item) }
+                            installed = null
+                            available = null
+                        }) { Text(stringResource(R.string.delete)) }
                     }
                 }
                 StoreItem.Support.BUNDLED -> Hint(stringResource(R.string.store_bundled))
-                StoreItem.Support.UNSUPPORTED -> Hint(stringResource(R.string.store_unsupported))
+                StoreItem.Support.UNSUPPORTED -> {} // hidden by the screen
             }
             if (item.description.isNotBlank() || item.warning != null) {
                 TextButton(onClick = { more = !more }) {
@@ -153,7 +212,16 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                 }
             }
         }
-        if (installed != null) Hint(stringResource(R.string.store_installed_version, installed))
+        if (installed != null) {
+            if (subscription) {
+                Hint(stringResource(R.string.store_subscription_version))
+            } else {
+                Hint(stringResource(R.string.store_installed_version, installed))
+                if (available != null && available != installed) {
+                    Hint(stringResource(R.string.store_available_version, available))
+                }
+            }
+        }
         if (item.type == "lsubscription" && installed != null) Hint(stringResource(R.string.store_list_path, item.storeId))
     }
 }
