@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manka — иконка в стиле Material 3 Expressive</title>
+<style>
+  :root {
+    --bg: #0b0d12; --card: #12151d; --line: #232936;
+    --text: #e8edf7; --muted: #94a0b8; --dim: #64708a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background:
+      radial-gradient(900px 600px at 90% -10%, rgba(124, 92, 255, .16), transparent 60%),
+      radial-gradient(800px 500px at -10% 110%, rgba(34, 211, 238, .10), transparent 60%),
+      var(--bg);
+    color: var(--text); font: 14px/1.5 "Segoe UI", Inter, system-ui, sans-serif;
+  }
+  main { max-width: 1220px; margin: 0 auto; padding: 34px 24px 90px; }
+  h1 { font-size: 30px; letter-spacing: -0.4px; margin: 6px 0 6px; }
+  .lead { color: var(--muted); max-width: 860px; margin: 0 0 8px; }
+  .meta { color: var(--dim); font-size: 12px; margin: 0 0 26px; }
+
+  .current {
+    display: flex; align-items: center; gap: 18px; padding: 16px;
+    border: 1px solid var(--line); border-radius: 18px; background: var(--card);
+    margin-bottom: 28px;
+  }
+  .current .art { width: 84px; }
+  .current b { display: block; font-size: 14px; }
+  .current span { color: var(--muted); font-size: 12.5px; }
+
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; }
+  .card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 2px; }
+  .card-head h2 { margin: 0; font-size: 18px; letter-spacing: -0.2px; }
+  .num { color: #b9a9ff; font-size: 12px; font-weight: 700; }
+  .desc { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; min-height: 36px; }
+
+  .row { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+  .size { text-align: center; color: var(--dim); font-size: 10.5px; }
+  .art { display: block; }
+  .art svg { display: block; width: 100%; height: 100%; }
+
+  .squircle { border-radius: 27%; overflow: hidden; box-shadow: 0 14px 34px rgba(0,0,0,.35); }
+  .big { width: 168px; height: 168px; }
+  .mid { width: 84px; height: 84px; }
+  .small { width: 44px; height: 44px; border-radius: 22%; }
+  .round { border-radius: 50%; overflow: hidden; width: 84px; height: 84px; box-shadow: 0 14px 34px rgba(0,0,0,.35); }
+  .round.big { width: 168px; height: 168px; }
+
+  .light { background: #f2edf7; border-radius: 14px; padding: 14px; display: flex; gap: 14px; align-items: center; margin-top: 16px; }
+  .dark { background: #0e1015; border-radius: 14px; padding: 14px; display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+
+  .roles { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+  .roles span {
+    font-size: 10.5px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 999px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .roles i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+  .launcher {
+    display: flex; align-items: center; gap: 16px; padding: 18px 20px; border: 1px solid var(--line);
+    border-radius: 20px; background: #101318; margin-top: 28px;
+  }
+  .launcher .fake { width: 48px; height: 48px; border-radius: 14px; background: #1b2130; }
+  .launcher .fake.r { border-radius: 50%; }
+  .launcher .art { width: 48px; height: 48px; }
+  .launcher .cap { color: var(--dim); font-size: 12px; margin-left: 6px; }
+
+  .note { margin-top: 28px; padding: 16px 18px; border: 1px dashed var(--line); border-radius: 16px; color: var(--muted); font-size: 12.5px; }
+  .note b { color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ sprites -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-current" viewBox="0 0 108 108">
+    <rect width="108" height="108" fill="#E8893A"/>
+    <path fill="#FFFFFF" d="M33,55 L36,27 L53,42 Z M75,55 L72,27 L55,42 Z"/>
+    <path fill="#F6B98A" d="M37.5,47 L39,33 L47,41 Z M70.5,47 L69,33 L61,41 Z"/>
+    <path fill="#FFFFFF" d="M31,61 a23,20 0 1,0 46,0 a23,20 0 1,0 -46,0 Z"/>
+    <path fill="#4A2A12" d="M43,59 a3.2,3.6 0 1,0 6.4,0 a3.2,3.6 0 1,0 -6.4,0 Z M58.6,59 a3.2,3.6 0 1,0 6.4,0 a3.2,3.6 0 1,0 -6.4,0 Z"/>
+    <path fill="#E8893A" d="M51.5,66 L56.5,66 L54,69 Z"/>
+  </symbol>
+
+  <!-- 1. mascot, flat and tonal -->
+  <symbol id="i1" viewBox="0 0 200 200">
+    <rect width="200" height="200" fill="#4F378B"/>
+    <path fill="#EADDFF" stroke="#EADDFF" stroke-width="14" stroke-linejoin="round"
+          d="M63 100 L68 56 L93 81 Z M137 100 L132 56 L107 81 Z"/>
+    <ellipse cx="100" cy="121" rx="46" ry="40" fill="#EADDFF"/>
+    <circle cx="82" cy="116" r="6.5" fill="#4F378B"/>
+    <circle cx="118" cy="116" r="6.5" fill="#4F378B"/>
+    <path d="M95 130 L105 130 L100 137 Z" fill="#EFB8C8"/>
+  </symbol>
+
+  <!-- 2. monogram -->
+  <symbol id="i2" viewBox="0 0 200 200">
+    <defs>
+      <linearGradient id="mg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#8B6DFF"/>
+        <stop offset="1" stop-color="#4F378B"/>
+      </linearGradient>
+    </defs>
+    <rect width="200" height="200" fill="url(#mg)"/>
+    <path d="M58 150 V60 L100 114 L142 60 V150" fill="none" stroke="#FFFFFF"
+          stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- 3. shield -->
+  <symbol id="i3" viewBox="0 0 200 200">
+    <rect width="200" height="200" fill="#6750A4"/>
+    <path fill="#EADDFF" d="M100 34 L154 56 V104 C154 138 130 160 100 170 C70 160 46 138 46 104 V56 Z"/>
+    <path fill="#6750A4" d="M108 72 L84 110 H98 L90 146 L118 104 H104 Z"/>
+  </symbol>
+
+  <!-- 4. bypass -->
+  <symbol id="i4" viewBox="0 0 200 200">
+    <rect width="200" height="200" fill="#0F1522"/>
+    <rect x="82" y="82" width="36" height="36" rx="10" fill="#7C5CFF"/>
+    <path d="M100 38 A62 62 0 1 1 38 100" fill="none" stroke="#22D3EE"
+          stroke-width="16" stroke-linecap="round"/>
+    <circle cx="100" cy="38" r="8" fill="#22D3EE"/>
+  </symbol>
+
+  <!-- 5. M orbit -->
+  <symbol id="i5" viewBox="0 0 200 200">
+    <rect width="200" height="200" fill="#1D1B20"/>
+    <ellipse cx="100" cy="102" rx="72" ry="32" fill="none" stroke="#D0BCFF"
+             stroke-width="7" transform="rotate(-24 100 102)"/>
+    <path d="M62 146 V66 L100 112 L138 66 V146" fill="none" stroke="#FFFFFF"
+          stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="164" cy="70" r="9" fill="#EFB8C8"/>
+  </symbol>
+</svg>
+
+<main>
+  <h1>Иконка Manka — пять вариантов</h1>
+  <p class="lead">
+    Все — в логике adaptive icon: простой глиф в безопасной зоне, тональный фон, читаемость
+    в 48 px и monochrome-версия для themed icons. Цвета — роли Material 3 (primary/container,
+    secondary, tertiary), формы — скруглённый квадрат или круг.
+  </p>
+  <p class="meta">Проверь, как смотрится в строке лаунчера внизу страницы.</p>
+
+  <div class="current">
+    <div class="art squircle"><svg><use href="#i-current"/></svg></div>
+    <div>
+      <b>Сейчас</b>
+      <span>Оранжевый маскот на #E8893A. В Material-логике цвет фона — это цветовая роль, а не просто заливка,
+        поэтому в вариантах ниже фон и глиф взяты из палитры.</span>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <div class="card">
+      <div class="card-head"><span class="num">01</span><h2>Кот Manka</h2></div>
+      <p class="desc">Текущий маскот, но плоский и геометричный: уши-треугольники с мягкими углами,
+        простая голова, точки-глаза. Узнаваемость сохраняется, лишние детали убраны.</p>
+      <div class="row">
+        <div class="size"><div class="art squircle big"><svg><use href="#i1"/></svg></div>192</div>
+        <div class="size"><div class="art squircle mid"><svg><use href="#i1"/></svg></div>96</div>
+        <div class="size"><div class="art round mid"><svg><use href="#i1"/></svg></div>круг</div>
+        <div class="size"><div class="art squircle small"><svg><use href="#i1"/></svg></div>48</div>
+      </div>
+      <div class="roles">
+        <span><i style="background:#4F378B"></i>primary container</span>
+        <span><i style="background:#EADDFF"></i>on primary container</span>
+        <span><i style="background:#EFB8C8"></i>tertiary</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="num">02</span><h2>Монограмма M</h2></div>
+      <p class="desc">Фирменный знак: широкая M с круглыми концами на градиенте. Максимально простой,
+        лучше всех читается в маленьком размере и в themed icons.</p>
+      <div class="row">
+        <div class="size"><div class="art squircle big"><svg><use href="#i2"/></svg></div>192</div>
+        <div class="size"><div class="art squircle mid"><svg><use href="#i2"/></svg></div>96</div>
+        <div class="size"><div class="art round mid"><svg><use href="#i2"/></svg></div>круг</div>
+        <div class="size"><div class="art squircle small"><svg><use href="#i2"/></svg></div>48</div>
+      </div>
+      <div class="roles">
+        <span><i style="background:#7C5CFF"></i>primary</span>
+        <span><i style="background:#8B6DFF"></i>градиент</span>
+        <span><i style="background:#FFFFFF"></i>on primary</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="num">03</span><h2>Щит и молния</h2></div>
+      <p class="desc">Прямой смысл приложения: защита и обход. Щит — про безопасность, молния —
+        про скорость и «пробивание» блокировки.</p>
+      <div class="row">
+        <div class="size"><div class="art squircle big"><svg><use href="#i3"/></svg></div>192</div>
+        <div class="size"><div class="art squircle mid"><svg><use href="#i3"/></svg></div>96</div>
+        <div class="size"><div class="art round mid"><svg><use href="#i3"/></svg></div>круг</div>
+        <div class="size"><div class="art squircle small"><svg><use href="#i3"/></svg></div>48</div>
+      </div>
+      <div class="roles">
+        <span><i style="background:#6750A4"></i>primary</span>
+        <span><i style="background:#EADDFF"></i>primary container</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="num">04</span><h2>Обход</h2></div>
+      <p class="desc">Маршрут вокруг блока: кольцо обходит препятствие. Абстрактно, но точно про DPI bypass —
+        и хорошо смотрится в тёмной теме.</p>
+      <div class="row">
+        <div class="size"><div class="art squircle big"><svg><use href="#i4"/></svg></div>192</div>
+        <div class="size"><div class="art squircle mid"><svg><use href="#i4"/></svg></div>96</div>
+        <div class="size"><div class="art round mid"><svg><use href="#i4"/></svg></div>круг</div>
+        <div class="size"><div class="art squircle small"><svg><use href="#i4"/></svg></div>48</div>
+      </div>
+      <div class="roles">
+        <span><i style="background:#0F1522"></i>surface</span>
+        <span><i style="background:#22D3EE"></i>secondary</span>
+        <span><i style="background:#7C5CFF"></i>primary</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="num">05</span><h2>M-орбита</h2></div>
+      <p class="desc">Экспрессивная монограмма: M и орбита, которая её обходит. Более характерная,
+        чем просто буква, и не перегружена деталями.</p>
+      <div class="row">
+        <div class="size"><div class="art squircle big"><svg><use href="#i5"/></svg></div>192</div>
+        <div class="size"><div class="art squircle mid"><svg><use href="#i5"/></svg></div>96</div>
+        <div class="size"><div class="art round mid"><svg><use href="#i5"/></svg></div>круг</div>
+        <div class="size"><div class="art squircle small"><svg><use href="#i5"/></svg></div>48</div>
+      </div>
+      <div class="roles">
+        <span><i style="background:#1D1B20"></i>surface</span>
+        <span><i style="background:#D0BCFF"></i>primary</span>
+        <span><i style="background:#EFB8C8"></i>tertiary</span>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="launcher">
+    <div class="fake"></div>
+    <div class="art squircle"><svg><use href="#i1"/></svg></div>
+    <div class="art squircle"><svg><use href="#i2"/></svg></div>
+    <div class="art squircle"><svg><use href="#i3"/></svg></div>
+    <div class="art squircle"><svg><use href="#i4"/></svg></div>
+    <div class="art squircle"><svg><use href="#i5"/></svg></div>
+    <div class="fake r"></div>
+    <span class="cap">так они выглядят в строке лаунчера, 48 px</span>
+  </div>
+
+  <div class="note">
+    <b>Что дальше.</b> Выбери номер — сделаю adaptive icon: foreground-вектор, background-цвет,
+    monochrome для themed icons, все плотности и проверю на телефоне. Если хочется смешать
+    (например, маскот из 1 + цвета 4) — тоже можно.
+  </div>
+</main>
+
+</body>
+</html>
