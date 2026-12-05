@@ -22,14 +22,79 @@ dns_listening() {
 	return 1
 }
 
+# ---- Instagram on providers that null-route its address -----------------------------------
+# WhatsApp has its own edge remap (lib/meta.sh); Instagram's `www.instagram.com` / `i.instagram.com`
+# can be answered by a dead edge while another Meta edge serves Instagram fine, so its own names are
+# pinned to a verified edge. Only Instagram's hosts are pinned; media (`*.cdninstagram.com`,
+# `*.fbcdn.net`) stays DIRECT — a signed CDN URL belongs to a concrete node, not to the frontend.
+# SNI and Host are unchanged, the wildcard Meta certificate accepts it. Order matters: on a network
+# where 57.144.245.32 answers 404 for Instagram, another address is picked instead.
+IG_EDGE_STATIC="57.144.248.34 57.144.244.34 57.144.172.34 57.144.244.1 31.13.72.36 57.144.245.32"
+IG_NAMES="i.instagram.com www.instagram.com graph.instagram.com instagram.c10r.instagram.com"
+IG_FALLBACK_EDGE=57.144.248.34
+IG_FIX=1
+
+instagram_probe_ok() {
+	[ -n "$(command -v curl 2>/dev/null)" ] || return 1
+	_code=$(su "${TGWS_UID:-2000}" -G 3003 -c \
+		"curl -s -o /dev/null -m 8 -w '%{http_code}' --connect-to ::$1: https://www.instagram.com/" 2>/dev/null)
+	case "$_code" in ""|000|404) return 1 ;; *) return 0 ;; esac
+}
+
+# The first address that really serves Instagram on this network.
+pick_instagram_edge() {
+	[ "$IG_FIX" = 1 ] || return 1
+	[ -n "$(command -v curl 2>/dev/null)" ] || return 1
+	for _ip in $IG_EDGE_STATIC $META_EDGES; do
+		instagram_probe_ok "$_ip" && { echo "$_ip"; return 0; }
+	done
+	return 1
+}
+
+write_instagram_hosts() { # file ip
+	: > "$1"
+	for _n in $IG_NAMES; do echo "$2 $_n" >> "$1"; done
+}
+
+# Called once the engine is running (like setup_meta_soon): pick the verified edge, (re)write the
+# tiny hosts file and restart dnsproxy so it picks it up. Safe no-op when no edge answers.
+setup_instagram_hosts() {
+	[ "$IG_FIX" = 1 ] || return 0
+	_ighosts="$RUN/instagram.hosts"
+	_ig=$(pick_instagram_edge 2>/dev/null || true)
+	_was=$(head -n1 "$_ighosts" 2>/dev/null | awk '{print $1}')
+	if [ -n "$_ig" ]; then
+		write_instagram_hosts "$_ighosts" "$_ig"
+	else
+		rm -f "$_ighosts"
+	fi
+	if [ "$_ig" != "$_was" ] || { [ -z "$_ig" ] && [ -n "$_was" ]; }; then
+		log "instagram: $IG_NAMES -> ${_ig:-no reachable edge, plain DNS}"
+		stop_daemon dns
+		start_dnsproxy
+	fi
+	return 0
+}
+
 start_dnsproxy() {
 	[ -x "$BIN/dnsproxy" ] || { log "dnsproxy missing, reinstall the module"; return 1; }
 	_lis=127.0.0.1
 	[ "$HOTSPOT" = 1 ] && _lis=0.0.0.0
-	# the fallback list is part of the signature: a module update with new fallbacks restarts dnsproxy
-	# DoH only: a plain :53 fallback would be redirected back into dnsproxy (a loop)
 	_fb="https://1.1.1.1/dns-query https://94.140.14.14/dns-query"
-	_conf="$_lis $DNS_PORT $DNS_DOH fb3"
+	# no big hosts files: Android applies its own before a query leaves the phone, and ad-block hosts
+	# files (hundreds of thousands of lines) cost dnsproxy ~250 MB and seconds of CPU at every start.
+	# The only hosts file is a tiny generated one pinning Instagram's own names to a verified edge
+	# (written by setup_instagram_hosts, which probes once the engine runs, not from here).
+	_igen=false
+	_ighosts="$RUN/instagram.hosts"
+	[ -s "$_ighosts" ] && _igen=true
+	if [ "$_igen" = true ]; then
+		_igargs="--hosts-file-enabled=true --hosts-files=$_ighosts"
+	else
+		_igargs="--hosts-file-enabled=false"
+	fi
+	# the fallback list is part of the signature: a module update with new fallbacks restarts dnsproxy
+	_conf="$_lis $DNS_PORT $DNS_DOH fb3 $_igen"
 	if is_running dns && [ "$(cat "$RUN/dns.conf" 2>/dev/null)" = "$_conf" ]; then
 		return 0
 	fi
@@ -45,12 +110,8 @@ start_dnsproxy() {
 	export SSL_CERT_DIR="${_cd#:}"
 	# the Go runtime keeps far more memory than a DNS forwarder needs (190 MB seen)
 	export GOMEMLIMIT=48MiB GOGC=50
-	# no hosts file: Android applies it before a query leaves the phone, and ad-block hosts files
-	# (hundreds of thousands of lines) cost dnsproxy ~250 MB and seconds of CPU at every start.
-	# The fallback is used only when the chosen DoH upstream is cut (common on mobile and home ISPs):
-	# another provider answers then, so blocked names keep resolving.
 	start_daemon dns "$BIN/dnsproxy" "" -l "$_lis" -p "$DNS_PORT" --cache --cache-optimistic --timeout=2s \
-		--upstream-mode=parallel --hosts-file-enabled=false "$@"
+		--upstream-mode=parallel $_igargs "$@"
 	if [ "$(await_daemon dns | tail -n1)" = ok ] && dns_listening; then
 		echo "$_conf" > "$RUN/dns.conf"
 		return 0

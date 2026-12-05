@@ -64,9 +64,14 @@ setup_meta() {
 
 # setup_meta is called right after the engine starts, when its first packets may still be dropped:
 # retry once in the background instead of leaving WhatsApp without a remap for half an hour.
+# Instagram is picked up at the same time (lib/dns.sh, setup_instagram_hosts).
 setup_meta_soon() {
-	setup_meta && return 0
+	if setup_meta; then
+		setup_instagram_hosts
+		return 0
+	fi
 	( sleep 20; sh "$SELF" meta-check </dev/null >/dev/null 2>&1 ) &
+	setup_instagram_hosts
 }
 
 # The edge can die during the day (the ISP cuts another address): re-pick it when it stops answering
