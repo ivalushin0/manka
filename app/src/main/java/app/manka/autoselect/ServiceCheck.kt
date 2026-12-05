@@ -79,11 +79,13 @@ object ServiceCheck {
             if (list.isNotEmpty()) urls[s.id] = list
         }
 
-        // the four checks are independent and each may wait for its own timeout: run them together
-        // so a dead proxy server does not add its 8 s to the site check and the other way round
+        // the checks are independent and each may wait for its own timeout: run them together, so a
+        // dead proxy server does not add its 8 s to the site check and the other way round
         coroutineScope {
+            // two requests per host: one timeout swings a service by 33 points, and a slow CDN host
+            // made YouTube and Instagram look broken when the next check gives them 100 %
             val sites = async {
-                val results = Checks.sites(urls.values.flatten().distinct(), 1, timeoutSec).associateBy { it.url }
+                val results = Checks.sites(urls.values.flatten().distinct(), 2, timeoutSec).associateBy { it.url }
                 urls.mapValues { (_, list) ->
                     val bad = list.filter { (results[it]?.ok ?: 0) == 0 }
                     (list.size - bad.size) * 100 / list.size.coerceAtLeast(1) to bad.map(::host)
@@ -93,7 +95,7 @@ object ServiceCheck {
                 if (app.applier.uidsOf(Applier.WHATSAPP).isEmpty() || !RootChecker.available()) null
                 else {
                     val connectTo = status.metaIp?.let { "--connect-to ::$it:" }.orEmpty()
-                    val r = RootChecker.check(WHATSAPP_URLS, 1, timeoutSec, extraArgs = connectTo)
+                    val r = RootChecker.check(WHATSAPP_URLS, 2, timeoutSec, extraArgs = connectTo)
                     val bad = r.filter { it.ok == 0 }
                     WHATSAPP to ((r.size - bad.size) * 100 / r.size.coerceAtLeast(1) to bad.map { host(it.url) })
                 }
@@ -141,7 +143,7 @@ object ServiceCheck {
         val groups = Targets.groups.filter { it.id in service.targetGroups }
         val urls = if (groups.isNotEmpty()) groups.associate { it.id to statusHosts(it.id, it.urls) }
         else mapOf(service.id to Targets.forService(service))
-        val results = Checks.sites(urls.values.flatten().distinct(), 1, timeoutSec).associateBy { it.url }
+        val results = Checks.sites(urls.values.flatten().distinct(), 2, timeoutSec).associateBy { it.url }
         val rates = LinkedHashMap<String, Int>()
         val failed = LinkedHashMap<String, List<String>>()
         for ((id, list) in urls) {
