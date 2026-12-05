@@ -60,7 +60,66 @@ object Services {
         ),
     )
 
-    fun byId(id: String?): Service? = all.firstOrNull { it.id == id }
+    /** Id prefix of a service the user added on the Services screen. */
+    const val CUSTOM = "custom-"
+
+    /** Built-in services plus the user's own ones (see [parseCustom]). */
+    fun withCustom(raw: String): List<Service> = all + parseCustom(raw)
+
+    fun byId(id: String?, customRaw: String = ""): Service? = withCustom(customRaw).firstOrNull { it.id == id }
+
+    /** The home screen checks Instagram and Facebook separately; both belong to the "meta" service. */
+    fun serviceForGroup(id: String, customRaw: String = ""): Service? = byId(
+        when (id) {
+            "instagram", "facebook" -> "meta"
+            else -> id
+        },
+        customRaw,
+    )
+
+    fun isCustom(s: Service) = s.id.startsWith(CUSTOM)
+
+    fun newCustomId() = CUSTOM + java.util.UUID.randomUUID().toString().take(8)
+
+    /**
+     * A user service is one line: id<TAB>title<TAB>comma separated domains. A tab and a comma
+     * cannot appear in a host name, so the format needs no JSON and stays readable for backups.
+     */
+    fun parseCustom(raw: String): List<Service> = raw.lineSequence().mapNotNull { line ->
+        val parts = line.split('\t')
+        if (parts.size < 3) return@mapNotNull null
+        val id = parts[0].trim()
+        val title = parts[1].trim()
+        val domains = parts[2].split(',').map(::normalizeDomain).filter { it.isNotEmpty() }.distinct()
+        if (!id.startsWith(CUSTOM) || title.isEmpty() || domains.isEmpty()) null
+        else Service(id, title, domains, emptyList())
+    }.distinctBy { it.id }.toList()
+
+    fun serializeCustom(services: List<Service>): String = services
+        .filter { it.id.startsWith(CUSTOM) && it.title.isNotBlank() && it.domains.isNotEmpty() }
+        .joinToString("\n") { s ->
+            s.id + "\t" + s.title.replace('\t', ' ').replace('\n', ' ') + "\t" + s.domains.joinToString(",")
+        }
+
+    /** "https://www.Example.com/path" -> "example.com"; "" when the input is not a host name. */
+    fun normalizeDomain(input: String): String {
+        var s = input.trim().lowercase()
+        if (s.isEmpty()) return ""
+        s = s.substringAfter("://", s)
+        s = s.substringBefore('/').substringBefore('?').substringBefore('#')
+        s = s.removePrefix("*.").removePrefix(".").removeSuffix(".")
+        // a port is not part of a hostlist entry; IPv6 is not supported by the domain lists anyway
+        s = s.substringBefore(':')
+        s = s.removePrefix("www.")
+        if (s.isEmpty() || '.' !in s || s.length > 253) return ""
+        val label = Regex("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+        if (!s.split('.').all { it.length <= 63 && label.matches(it) }) return ""
+        return s
+    }
+
+    /** Splits free-form input (lines, commas, spaces) into valid, unique domains. */
+    fun parseDomains(text: String): List<String> =
+        text.split(Regex("[\\s,;]+")).map(::normalizeDomain).filter { it.isNotEmpty() }.distinct()
 
     fun listPath(id: String) = "${Paths.LISTS}/svc-$id.txt"
 

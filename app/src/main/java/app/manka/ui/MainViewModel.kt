@@ -14,6 +14,8 @@ import app.manka.core.Engine
 import app.manka.core.Module
 import app.manka.core.ModuleStatus
 import app.manka.core.Profiles
+import app.manka.core.Service
+import app.manka.core.Services
 import app.manka.core.StatusNotifier
 import app.manka.core.Updater
 import app.manka.work.HealthWorker
@@ -260,6 +262,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!prefs.hasOwnEngine(key)) prefs.setEngine(key, engine)
         prefs.setServicePreset(engine, key, service, id)
         if (prefs.enabled && prefs.engine(key) == engine) apply()
+    }
+
+    // ---- services: an own strategy for every app or site (see Services and ServicesScreen)
+
+    /** Service the Services screen asked to auto-select; the auto screen consumes it. */
+    val autoTarget = MutableStateFlow<String?>(null)
+
+    private val _checkingService = MutableStateFlow<String?>(null)
+    val checkingService: StateFlow<String?> = _checkingService
+
+    /** Adds a user service or updates an existing one; false when the input is not usable. */
+    fun saveCustomService(id: String?, title: String, domainsText: String): Boolean {
+        val domains = Services.parseDomains(domainsText)
+        val name = title.trim()
+        if (name.isEmpty() || domains.isEmpty()) return false
+        val own = prefs.services.filter { Services.isCustom(it) }.toMutableList()
+        val index = own.indexOfFirst { it.id == id }
+        val service = Service(
+            id = if (index >= 0) own[index].id else Services.newCustomId(),
+            title = name.take(40),
+            domains = domains,
+            targetGroups = emptyList(),
+        )
+        if (index >= 0) own[index] = service else own += service
+        prefs.customServices = Services.serializeCustom(own)
+        if (prefs.enabled) apply()
+        return true
+    }
+
+    /** Removes a user service and its per-profile strategies; its hostlist disappears on apply. */
+    fun deleteCustomService(service: Service) {
+        val own = prefs.services.filter { Services.isCustom(it) && it.id != service.id }
+        prefs.customServices = Services.serializeCustom(own)
+        prefs.removeService(service.id)
+        if (prefs.enabled) apply()
+    }
+
+    /** Share of hosts of a service that opened in the last check (null: never checked). */
+    fun serviceRate(service: Service): Int? {
+        if (service.targetGroups.isEmpty()) return prefs.serviceStatus[service.id]
+        return service.targetGroups.mapNotNull { prefs.serviceStatus[it] }.minOrNull()
+    }
+
+    /** Quick check of one service: updates its own status without touching the others. */
+    fun checkService(service: Service) {
+        if (_checkingService.value != null) return
+        _checkingService.value = service.id
+        app.appScope.launch {
+            try {
+                ServiceCheck.check(app, service, prefs.autoTimeoutSec)
+            } catch (e: Exception) {
+                say(e.message ?: e.javaClass.simpleName)
+            } finally {
+                _checkingService.value = null
+            }
+        }
     }
 
     fun installModule() = op(R.string.module_install_failed) {

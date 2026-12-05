@@ -70,7 +70,7 @@ fun PresetsScreen(vm: MainViewModel, engine: Engine, profile: String, service: S
     val busy by vm.busy.collectAsState()
     val version by vm.prefs.version.collectAsState()
     val list = remember(all, engine) { all.filter { it.engine == engine } }
-    val svc = app.manka.core.Services.byId(service)
+    val svc = app.manka.core.Services.byId(service, vm.prefs.customServices)
     val activeId = remember(all, version) {
         if (svc != null) vm.prefs.servicePreset(engine, profile, svc.id) ?: "" else vm.presets.active(engine, profile).id
     }

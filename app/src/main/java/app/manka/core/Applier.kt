@@ -131,7 +131,7 @@ class Applier(
         val engine = prefs.engine(key)
         val main = engineConfig(engine, presets.active(engine, key))
         if (engine == Engine.BYEDPI) return main
-        val overrides = Services.all.mapNotNull { s -> prefs.servicePreset(engine, key, s.id)?.let { s to it } }
+        val overrides = prefs.services.mapNotNull { s -> prefs.servicePreset(engine, key, s.id)?.let { s to it } }
         val voice = prefs.discordVoice
         if (overrides.isEmpty() && !voice) return main
 
@@ -163,7 +163,7 @@ class Applier(
             "${Paths.ARGS}/tgws.runtime" to tmp("tgws.runtime", tgwsRuntime()),
             "${Paths.ARGS}/tgws.secret" to tmp("tgws.secret", prefs.tgwsSecret),
         )
-        for (s in Services.all) {
+        for (s in prefs.services) {
             files[Services.listPath(s.id)] = tmp("svc-${s.id}.txt", Services.listContent(s))
         }
         for (key in profileKeys()) {
@@ -183,7 +183,8 @@ class Applier(
         val r = try {
             Module.copyIn(
                 files,
-                before = "rm -rf $NEW_PROFILES",
+                // stale hostlists of deleted services would otherwise make nfqws refuse to start
+                before = "rm -rf $NEW_PROFILES && rm -f ${Paths.LISTS}/svc-*.txt",
                 after = "rm -rf ${Paths.PROFILES} && mv $NEW_PROFILES ${Paths.PROFILES}\n$proxyScript\n" + excludeListScript(),
             )
         } finally {

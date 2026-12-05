@@ -144,7 +144,7 @@ private fun ServiceStrategies(vm: MainViewModel, nav: NavHostController, engine:
     var open by remember { mutableStateOf(false) }
     val presets by vm.presets.presets.collectAsState()
     val own = remember(version, presets, engine, profile) {
-        Services.all.associate { it.id to vm.prefs.servicePreset(engine, profile, it.id) }
+        vm.prefs.services.associate { it.id to vm.prefs.servicePreset(engine, profile, it.id) }
     }
     val count = own.values.count { it != null }
     Row(
@@ -160,7 +160,7 @@ private fun ServiceStrategies(vm: MainViewModel, nav: NavHostController, engine:
     }
     if (!open) return
     Hint(stringResource(R.string.service_strategies_hint))
-    Services.all.forEach { s ->
+    vm.prefs.services.forEach { s ->
         val id = own[s.id]
         val value = when (id) {
             null -> stringResource(R.string.service_use_main)

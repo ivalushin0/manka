@@ -2,6 +2,7 @@ package app.manka.autoselect
 
 import androidx.annotation.StringRes
 import app.manka.R
+import app.manka.core.Service
 import app.manka.store.Http
 import app.manka.store.KitLoader
 import kotlinx.serialization.json.contentOrNull
@@ -115,4 +116,12 @@ object Targets {
         .filter { it.isNotEmpty() && !it.startsWith("#") }
         .map { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it/" }
         .distinct()
+
+    /**
+     * Test URLs of a service: its own target groups, or the roots of its first domains for a
+     * user-added service (there are no curated app hosts for it).
+     */
+    fun forService(service: Service): List<String> =
+        groups.filter { it.id in service.targetGroups }.flatMap { it.urls }
+            .ifEmpty { service.domains.take(6).map { "https://$it/" } }
 }

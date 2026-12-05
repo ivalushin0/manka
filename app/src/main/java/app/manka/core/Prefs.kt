@@ -76,6 +76,21 @@ class Prefs(context: Context) {
         }
     }
 
+    /** User services of the Services screen (see Services.parseCustom); built-in ones live in code. */
+    var customServices: String
+        get() = str("custom_services", "")
+        set(v) = sp.edit { putString("custom_services", v) }
+
+    /** Built-in services plus the user's own ones. */
+    val services: List<Service> get() = Services.withCustom(customServices)
+
+    /** Drops every per-service strategy of a removed service, in all profiles and engines. */
+    fun removeService(service: String) {
+        sp.edit {
+            sp.all.keys.filter { it.startsWith("svc_") && it.contains("_$service") }.forEach { remove(it) }
+        }
+    }
+
     /** Wi-Fi networks that have their own profile: key -> SSID. */
     var knownWifi: Map<String, String>
         get() = (sp.getStringSet("known_wifi", emptySet()) ?: emptySet())

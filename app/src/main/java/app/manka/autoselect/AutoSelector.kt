@@ -321,7 +321,7 @@ class AutoSelector(
                 id = presets.newId("auto"),
                 engine = engine,
                 name = "${SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())} · " +
-                    (Services.byId(service)?.let { "${it.title} · " } ?: "") + result.name.take(48),
+                    (Services.byId(service, prefs.customServices)?.let { "${it.title} · " } ?: "") + result.name.take(48),
                 source = PresetSource.AUTO,
                 template = result.template,
                 score = result.percent,
@@ -365,7 +365,7 @@ class AutoSelector(
                 for (s in services) {
                     if (!coroutineContext.isActive) break
                     _queue.update { it.copy(current = s.id) }
-                    val targets = Targets.groups.filter { it.id in s.targetGroups }.flatMap { it.urls }
+                    val targets = Targets.forService(s)
                     val final = run(base.copy(service = s.id, targets = targets))
                     if (final.phase == Phase.CANCELLED) break
                     val best = final.best

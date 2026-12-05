@@ -32,10 +32,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -80,6 +80,7 @@ import app.manka.ui.screens.PresetsScreen
 import app.manka.ui.screens.ProfileScreen
 import app.manka.ui.screens.ProxyAppsScreen
 import app.manka.ui.screens.ProxyScreen
+import app.manka.ui.screens.ServicesScreen
 import app.manka.ui.screens.SettingsScreen
 import app.manka.ui.screens.StoreScreen
 import app.manka.ui.screens.TelegramScreen
@@ -121,7 +122,7 @@ private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 private val tabs = listOf(
     Tab("home", R.string.tab_home, Icons.Filled.Home),
     Tab("auto", R.string.tab_auto, Icons.Filled.AutoFixHigh),
-    Tab("store", R.string.tab_store, Icons.Filled.Storefront),
+    Tab("services", R.string.tab_services, Icons.Filled.Apps),
     Tab("settings", R.string.tab_settings, Icons.Filled.Settings),
 )
 
@@ -155,7 +156,8 @@ private fun MankaNav(vm: MainViewModel) {
                 ) {
                     composable("home") { HomeScreen(vm, nav) }
                     composable("auto") { AutoSelectScreen(vm, nav) }
-                    composable("store") { StoreScreen(vm) }
+                    composable("services") { ServicesScreen(vm, nav) }
+                    composable("store") { StoreScreen(vm) { nav.popBackStack() } }
                     composable("settings") { SettingsScreen(vm, nav) }
                     composable("telegram") { TelegramScreen(vm) { nav.popBackStack() } }
                     composable("doctor") { DoctorScreen(vm) { nav.popBackStack() } }

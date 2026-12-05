@@ -35,6 +35,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import app.manka.autoselect.StrategyResult
 import app.manka.autoselect.Targets
 import app.manka.core.Engine
 import app.manka.core.Profiles
+import app.manka.core.Service
 import app.manka.core.Services
 import app.manka.autoselect.AutoSelector
 import androidx.navigation.NavHostController
@@ -90,7 +92,15 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
     var loadingSuite by remember { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     // null = main strategy, a service id, or ALL_SERVICES
-    var target by remember { mutableStateOf<String?>(null) }
+    var target by remember { mutableStateOf<String?>(vm.autoTarget.value) }
+    // the Services screen asks for one service: preselect it and make sure the engine fits
+    val pendingTarget by vm.autoTarget.collectAsState()
+    LaunchedEffect(pendingTarget) {
+        val t = pendingTarget ?: return@LaunchedEffect
+        target = t
+        if (engine == null || engine == Engine.BYEDPI) engine = Engine.ZAPRET2
+        vm.autoTarget.value = null
+    }
     val queue by vm.autoSelector.queue.collectAsState()
     val perService = target != null
     fun pickTarget(t: String?) {
@@ -120,11 +130,10 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
                     byeByeDpi = false,
                 )
                 if (target == ALL_SERVICES) {
-                    vm.autoSelector.startServices(base, Services.all)
+                    vm.autoSelector.startServices(base, prefs.services)
                 } else {
-                    val s = Services.byId(target) ?: return@launch
-                    val urls = Targets.groups.filter { it.id in s.targetGroups }.flatMap { it.urls }
-                    vm.autoSelector.start(base.copy(service = s.id, targets = urls))
+                    val s = Services.byId(target, prefs.customServices) ?: return@launch
+                    vm.autoSelector.start(base.copy(service = s.id, targets = Targets.forService(s)))
                 }
                 return@launch
             }
@@ -170,7 +179,7 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (queue.services.isNotEmpty()) {
-                item { QueueCard(queue, running = queue.active, onNew = { vm.autoSelector.resetQueue(); vm.autoSelector.reset() }) }
+                item { QueueCard(queue, prefs.services, running = queue.active, onNew = { vm.autoSelector.resetQueue(); vm.autoSelector.reset() }) }
             }
             // the results (and the error of a failed run) stay on screen until the user starts over
             val setup = !state.running && state.phase != Phase.DONE && state.phase != Phase.CANCELLED &&
@@ -182,7 +191,7 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
                         val what = when (target) {
                             null -> stringResource(R.string.auto_target_main)
                             ALL_SERVICES -> stringResource(R.string.auto_target_all_services)
-                            else -> Services.byId(target)?.title ?: target!!
+                            else -> Services.byId(target, prefs.customServices)?.title ?: target!!
                         }
                         val sites = if (perService) "" else stringResource(
                             R.string.auto_simple_sites,
@@ -212,7 +221,7 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
                     SectionCard(title = stringResource(R.string.auto_target)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = target == null, onClick = { pickTarget(null) }, label = { Text(stringResource(R.string.auto_target_main)) })
-                            Services.all.forEach { s ->
+                            prefs.services.forEach { s ->
                                 FilterChip(selected = target == s.id, onClick = { pickTarget(s.id) }, label = { Text(s.title) })
                             }
                             FilterChip(
@@ -487,10 +496,10 @@ private const val ALL_SERVICES = "*"
 
 /** "Every service in a row": which service got which result, applied automatically at the end. */
 @Composable
-private fun QueueCard(queue: AutoSelector.QueueState, running: Boolean, onNew: () -> Unit) {
+private fun QueueCard(queue: AutoSelector.QueueState, services: List<Service>, running: Boolean, onNew: () -> Unit) {
     SectionCard(title = stringResource(R.string.auto_queue_title), containerColor = MaterialTheme.colorScheme.primaryContainer) {
         queue.services.forEach { id ->
-            val title = Services.byId(id)?.title ?: id
+            val title = services.firstOrNull { it.id == id }?.title ?: id
             val line = when {
                 id == queue.current -> stringResource(R.string.auto_queue_testing, title)
                 id !in queue.done -> stringResource(R.string.auto_queue_waiting, title)

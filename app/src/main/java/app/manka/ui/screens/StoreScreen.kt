@@ -53,7 +53,7 @@ import app.manka.ui.StatusPill
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StoreScreen(vm: MainViewModel) {
+fun StoreScreen(vm: MainViewModel, onBack: () -> Unit) {
     val busy by vm.busy.collectAsState()
     val status by vm.status.collectAsState()
     val version by vm.prefs.version.collectAsState()
@@ -66,6 +66,7 @@ fun StoreScreen(vm: MainViewModel) {
 
     ScreenScaffold(
         title = stringResource(R.string.store_title),
+        onBack = onBack,
         busy = busy,
         actions = {
             IconButton(onClick = {

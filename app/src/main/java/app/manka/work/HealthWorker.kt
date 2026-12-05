@@ -138,10 +138,10 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private suspend fun reselectServices(app: MankaApp, profile: String, ssid: String?, engine: Engine, rates: Map<String, Int>) {
         val prefs = app.prefs
         val ctx = applicationContext
-        Services.all.forEachIndexed { i, s ->
+        prefs.services.forEachIndexed { i, s ->
             val own = prefs.servicePreset(engine, profile, s.id) ?: return@forEachIndexed
             if (own == Services.OFF) return@forEachIndexed
-            val groupRates = s.targetGroups.mapNotNull { rates[it] }
+            val groupRates = if (s.targetGroups.isEmpty()) listOfNotNull(rates[s.id]) else s.targetGroups.mapNotNull { rates[it] }
             if (groupRates.isEmpty()) return@forEachIndexed
             val rate = groupRates.average().toInt()
             if (rate >= 50) return@forEachIndexed
@@ -151,7 +151,7 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 notify(ctx, ctx.getString(R.string.notify_service_down, s.title), id)
                 return@forEachIndexed
             }
-            val targets = Targets.groups.filter { it.id in s.targetGroups }.flatMap { it.urls }
+            val targets = Targets.forService(s)
             val final = app.autoSelector.run(
                 AutoRequest(
                     engines = listOf(engine),

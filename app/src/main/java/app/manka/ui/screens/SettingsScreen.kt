@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -313,6 +314,18 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                 icon = Icons.Filled.SystemUpdate,
                 initiallyOpen = update.available,
             ) { UpdateContent(vm) }
+
+            // the store left the bottom bar for the Services screen: it is a settings-level thing now
+            FoldCard(
+                title = stringResource(R.string.store_title),
+                summary = stringResource(R.string.store_sum_settings),
+                icon = Icons.Filled.Storefront,
+            ) {
+                Hint(stringResource(R.string.store_hint_settings))
+                OutlinedButton(onClick = { nav.navigate("store") }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.store_open))
+                }
+            }
 
             FoldCard(
                 title = stringResource(R.string.settings_module),

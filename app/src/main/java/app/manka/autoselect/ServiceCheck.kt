@@ -4,6 +4,8 @@ import app.manka.MankaApp
 import app.manka.core.Applier
 import app.manka.core.Module
 import app.manka.core.Root
+import app.manka.core.Service
+import app.manka.core.Services
 
 /**
  * Quick availability check for the home screen: a few hosts of every app through the running
@@ -68,10 +70,14 @@ object ServiceCheck {
         val failed = LinkedHashMap<String, List<String>>()
 
         val groups = Targets.groups.filter { it.id in GROUPS }
-        val urls = groups.associate { g -> g.id to statusHosts(g.id, g.urls) }
+        val urls = groups.associate { g -> g.id to statusHosts(g.id, g.urls) }.toMutableMap()
+        // a user service has no curated app hosts: its own domains are the targets
+        prefs.services.filter { Services.isCustom(it) }.forEach { s ->
+            val list = Targets.forService(s)
+            if (list.isNotEmpty()) urls[s.id] = list
+        }
         val results = Checks.sites(urls.values.flatten().distinct(), 1, timeoutSec).associateBy { it.url }
-        for (id in GROUPS) {
-            val list = urls[id] ?: continue
+        for ((id, list) in urls) {
             val bad = list.filter { (results[it]?.ok ?: 0) == 0 }
             rates[id] = (list.size - bad.size) * 100 / list.size.coerceAtLeast(1)
             failed[id] = bad.map(::host)
@@ -108,6 +114,30 @@ object ServiceCheck {
         prefs.serviceFailed = failed
         prefs.serviceStatusTime = System.currentTimeMillis()
         return rates
+    }
+
+    /**
+     * Checks one service only: the app hosts of its target groups, or the roots of the domains of
+     * a user-added service. Keeps the rates of the other services untouched.
+     */
+    suspend fun check(app: MankaApp, service: Service, timeoutSec: Int): Int {
+        val prefs = app.prefs
+        val groups = Targets.groups.filter { it.id in service.targetGroups }
+        val urls = if (groups.isNotEmpty()) groups.associate { it.id to statusHosts(it.id, it.urls) }
+        else mapOf(service.id to Targets.forService(service))
+        val results = Checks.sites(urls.values.flatten().distinct(), 1, timeoutSec).associateBy { it.url }
+        val rates = LinkedHashMap<String, Int>()
+        val failed = LinkedHashMap<String, List<String>>()
+        for ((id, list) in urls) {
+            if (list.isEmpty()) continue
+            val bad = list.filter { (results[it]?.ok ?: 0) == 0 }
+            rates[id] = (list.size - bad.size) * 100 / list.size
+            failed[id] = bad.map(::host)
+        }
+        prefs.serviceStatus = prefs.serviceStatus + rates
+        prefs.serviceFailed = prefs.serviceFailed + failed
+        prefs.serviceStatusTime = System.currentTimeMillis()
+        return rates.values.minOrNull() ?: 0
     }
 
     /**
