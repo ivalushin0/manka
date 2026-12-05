@@ -370,11 +370,12 @@ private fun shownServices(vm: MainViewModel): Map<String, Int> {
 }
 
 @Composable
-private fun serviceTitle(id: String): String = when (id) {
+private fun serviceTitle(vm: MainViewModel, id: String): String = when (id) {
     ServiceCheck.WHATSAPP -> "WhatsApp"
     ServiceCheck.TELEGRAM -> "Telegram"
     ServiceCheck.GEMINI -> "Gemini"
-    else -> Targets.groups.firstOrNull { it.id == id }?.let { shortGroupTitle(stringResource(it.title)) } ?: id
+    else -> Services.byId(id, vm.prefs.customServices)?.takeIf { Services.isCustom(it) }?.title
+        ?: Targets.groups.firstOrNull { it.id == id }?.let { shortGroupTitle(stringResource(it.title)) } ?: id
 }
 
 /** Last check of every service as a grid of dots; a tap shows what failed and what to do. */
@@ -385,7 +386,10 @@ private fun ServiceStatusCard(vm: MainViewModel, nav: NavHostController, version
     val failed = remember(version) { vm.prefs.serviceFailed }
     val time = remember(version) { vm.prefs.serviceStatusTime }
     var open by remember { mutableStateOf<String?>(null) }
-    val ids = (ServiceCheck.GROUPS + ServiceCheck.EXTRA).filter { shown.containsKey(it) }
+    val ids = (
+        ServiceCheck.GROUPS + ServiceCheck.EXTRA +
+            vm.prefs.services.filter { Services.isCustom(it) }.map { it.id }
+        ).filter { shown.containsKey(it) }
     val pill = when {
         shown.isEmpty() -> stringResource(R.string.services_none) to MaterialTheme.colorScheme.onSurfaceVariant
         shown.values.all { it >= 100 } -> stringResource(R.string.services_all_ok) to StatusColors.ok
@@ -425,7 +429,7 @@ private fun ServiceStatusCard(vm: MainViewModel, nav: NavHostController, version
                         ) {
                             Box(Modifier.size(7.dp).background(color, CircleShape))
                             Text(
-                                serviceTitle(id),
+                                serviceTitle(vm, id),
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -442,7 +446,7 @@ private fun ServiceStatusCard(vm: MainViewModel, nav: NavHostController, version
                 val line = StringBuilder()
                 bad.forEach { (sid, domains) ->
                     if (line.isNotEmpty()) line.append("; ")
-                    line.append(serviceTitle(sid)).append(": ").append(domains.joinToString(", "))
+                    line.append(serviceTitle(vm, sid)).append(": ").append(domains.joinToString(", "))
                 }
                 Hint(line.toString())
             }
@@ -459,7 +463,7 @@ private fun ServiceStatusCard(vm: MainViewModel, nav: NavHostController, version
     val extra = id in ServiceCheck.EXTRA
     AlertDialog(
         onDismissRequest = { open = null },
-        title = { Text(serviceTitle(id)) },
+        title = { Text(serviceTitle(vm, id)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
