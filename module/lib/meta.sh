@@ -62,6 +62,13 @@ setup_meta() {
 	log "meta: WhatsApp ($META_UIDS) goes to $_edge"
 }
 
+# setup_meta is called right after the engine starts, when its first packets may still be dropped:
+# retry once in the background instead of leaving WhatsApp without a remap for half an hour.
+setup_meta_soon() {
+	setup_meta && return 0
+	( sleep 20; sh "$SELF" meta-check </dev/null >/dev/null 2>&1 ) &
+}
+
 # The edge can die during the day (the ISP cuts another address): re-pick it when it stops answering
 # WhatsApp TLS. Called from the periodic check, so WhatsApp recovers without a network change.
 meta_check() {

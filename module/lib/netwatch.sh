@@ -15,15 +15,21 @@ net_sig() {
 # not wake a suspended phone.
 netwatch() {
 	_last=$(net_sig)
-	_n=0
+	_nt=0
+	_nm=0
 	while :; do
 		sleep 10
 		[ -f "$RUN/testing" ] && continue
-		# blocks change on the same network too: Telegram's direct addresses every 30 min
-		_n=$((_n + 1))
-		if [ $_n -ge 180 ]; then
-			_n=0
+		# blocks change on the same network too: Telegram's direct addresses every 30 min,
+		# WhatsApp edges every 5 min (an edge dies more often and WhatsApp has no other way)
+		_nt=$((_nt + 1))
+		_nm=$((_nm + 1))
+		if [ $_nt -ge 180 ]; then
+			_nt=0
 			sh "$SELF" tgws-check </dev/null >/dev/null 2>&1
+		fi
+		if [ $_nm -ge 30 ]; then
+			_nm=0
 			sh "$SELF" meta-check </dev/null >/dev/null 2>&1
 		fi
 		_sig=$(net_sig)

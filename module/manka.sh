@@ -105,7 +105,7 @@ cmd_start() {
 			start_engine
 		fi
 		setup_guard
-		setup_meta
+		setup_meta_soon
 		# the network changed and netwatch missed it: the picks of the old network (Telegram's direct
 		# front and its sockets, Xray's connections) are stale here too
 		if [ -n "$_oldkey" ] && [ "$_oldkey" != "$KEY" ]; then
@@ -149,7 +149,7 @@ cmd_net_apply() {
 	start_engine
 	# the reachable Meta edge, Telegram's direct addresses and Xray's own connections belong to the
 	# old network; the proxy keeps its sockets of the old interface, so it is restarted as well
-	setup_meta
+	setup_meta_soon
 	tgws_restart
 	restart_proxy
 }
@@ -291,7 +291,7 @@ cmd_boot() {
 		select_profile "$(current_key)"
 		start_engine
 		setup_guard
-		setup_meta
+		setup_meta_soon
 		start_daemon netwatch /system/bin/sh "" "$SELF" _netwatch
 	fi
 	[ "$TGWS" = 1 ] && start_tgws
