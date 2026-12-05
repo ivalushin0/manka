@@ -19,10 +19,12 @@ data class TargetGroup(val id: String, @StringRes val title: Int, val urls: List
 object Targets {
     val groups = listOf(
         TargetGroup(
+            // Measured on two networks (TrapHata / Tele2 LTE), hosts that are dead without the bypass
+            // and answer through it: i.ytimg.com was dropped because no strategy opened it on either.
             "youtube", R.string.group_youtube,
             listOf(
                 "https://www.youtube.com/",
-                "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+                "https://www.googlevideo.com/",
                 "https://yt3.ggpht.com/",
                 "https://redirector.googlevideo.com/report_mapping",
                 "https://youtubei.googleapis.com/",
@@ -45,8 +47,8 @@ object Targets {
             "general", R.string.group_general,
             listOf(
                 "https://rutracker.org/",
-                // not www.instagram.com: the web site is blocked by address while the app works,
-                // it kept dragging the rate down and did not depend on the strategy
+                // the Instagram web host is listed in the "instagram" group; it opens through the
+                // bypass on both measured networks, unlike the cdninstagram API hosts
                 "https://www.facebook.com/",
                 "https://x.com/",
                 "https://www.linkedin.com/",
@@ -55,12 +57,15 @@ object Targets {
         ),
         TargetGroup(
             "instagram", R.string.group_instagram,
+            // i.instagram.com / *.cdninstagram.com are blocked by address on Tele2 (no strategy opens
+            // them, see ServiceCheck.STATUS_HOSTS which keeps i.instagram.com to tell the app is down);
+            // the hosts below answered through the bypass on both measured networks, so a selection can
+            // reach its 90 % stop instead of walking all 53 candidates.
             listOf(
                 "https://www.instagram.com/",
-                "https://i.instagram.com/",
-                "https://static.cdninstagram.com/",
-                "https://scontent.cdninstagram.com/",
+                "https://about.instagram.com/",
                 "https://graph.facebook.com/",
+                "https://b-graph.facebook.com/",
             ),
         ),
         TargetGroup(
@@ -76,9 +81,9 @@ object Targets {
         ),
         TargetGroup(
             "tiktok", R.string.group_tiktok,
+            // m.tiktok.com is blocked by address even through the bypass on TrapHata, the rest answers
             listOf(
                 "https://www.tiktok.com/",
-                "https://m.tiktok.com/",
                 "https://www.tiktokv.com/",
                 "https://api16-normal-c-useast1a.tiktokv.com/",
                 "https://p16-sign-va.tiktokcdn.com/",

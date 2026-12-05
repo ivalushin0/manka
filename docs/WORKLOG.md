@@ -434,6 +434,35 @@
 - Проверка на телефоне это и выявила: очередь «все сервисы по очереди» применяет лучший результат,
   но лучший результат тестировался одним профилем, а в смешанной конфигуации его перекрывал пустой.
 
+### 2026-12-05 · Адреса для проверок: мерили дискриминацию обхода на двух сетях
+- Проверка «Instagram 0 %» при работающем приложении и «YouTube 66 %» при открытом YouTube значили,
+  что в списках хостов сидят адреса, которые не открывает ни одна стратегия. Прогнал набор хостов
+  дважды: `curl` от root (модуль его не перехватывает = «без обхода») и от uid 2000 (через обход).
+- Дискриминируют (без обхода 000, с обходом отвечает) на TrapHata и на Tele2 LTE:
+  www.instagram.com (200), about.instagram.com (200), graph.facebook.com (400), b-graph.facebook.com (400),
+  www.facebook.com, m.facebook.com, static.xx.fbcdn.net, scontent.xx.fbcdn.net, www.youtube.com,
+  m.youtube.com, youtubei.googleapis.com (405), redirector.googlevideo.com, yt3.ggpht.com,
+  yt3.googleusercontent.com, www.googlevideo.com, discord.com, gateway.discord.gg, cdn.discordapp.com,
+  media.discordapp.net.
+- Не открываются НИКАКОЙ стратегией (это блокировка по адресу, а не «не та стратегия»):
+  i.ytimg.com — на обеих сетях, scontent.cdninstagram.com, graph.instagram.com, z-p14-graph.facebook.com,
+  ocs-instagram.com, cdninstagram.com, imgfw.com, dig.instagram.com, rtp.discord.gg;
+  i.instagram.com и static.cdninstagram.com — только на Tele2 (на Wi-Fi открываются);
+  m.tiktok.com — только на Wi-Fi.
+- Что изменили: `i.ytimg.com` убран из группы YouTube и из STATUS_HOSTS (из-за него YouTube вечно показывал
+  66 %), группа Instagram переписана на четыре проверяющих хоста (подбор перестал перебирать все 53
+  кандидата, потому что раньше 90 % недостижимы), из TikTok убран `m.tiktok.com`. В STATUS_HOSTS
+  Instagram остался `i.instagram.com` — это API-хост приложения, и когда его не открывает ни одна
+  стратегия, лента действительно не обновляется (проверил на телефоне: сокеты приложения стоят с
+  неподтверждённым Send-Q, лента показывается из кэша).
+- TikTok на этих сетях открыт и без обхода — его 100 % на главной означает «работает», а не «обход помог».
+- Пробовал направить Instagram на проверенный Meta-эдж (57.144.248.34 отдаёт настоящий API
+  `i.instagram.com`: JSON 403 вместо заглушки, сертификат `CN=*.i.instagram.com`): DNAT всех диапазонов
+  Meta приложения сделал только хуже (18 висящих сокетов вместо 5, приложение всё равно на кэше).
+  Причина описана в комментарии `setup_meta`: эджи 57.144.x отдают WhatsApp, остальным хостам Meta —
+  404-заглушку. То есть Instagram на Tele2 сейчас не чинится ни стратегией, ни remap-ом: адреса его
+  CDN просто не отвечают.
+
 ### 2026-12-05 · Автоподбор: 50–60 с на кандидата превращали подбор в получасовое ожидание
 - Подбор для YouTube шёл 53 кандидата × ~60 с ≈ 50 минут. Причина: проверка сайтов в интерфейсе
   делалась `HttpURLConnection` из процесса приложения, а `connectTimeout` не ограничивает DNS —

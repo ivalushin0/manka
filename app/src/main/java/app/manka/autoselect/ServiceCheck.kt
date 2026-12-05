@@ -28,20 +28,24 @@ object ServiceCheck {
     private val WHATSAPP_URLS = listOf("https://web.whatsapp.com/", "https://mmg.whatsapp.net/", "https://g.whatsapp.net/")
 
     /**
-     * Hosts the apps themselves use. The website root is a poor measure: on many networks
-     * www.instagram.com and www.tiktok.com are blocked by address while the apps work, which kept
-     * the home screen yellow forever (66 % for the two services).
+     * Hosts the apps themselves use, chosen by measurement on two networks (TrapHata, Tele2 LTE): a
+     * host belongs here only if it is dead without the bypass and answers through it. A site that no
+     * strategy opens anywhere (i.ytimg.com, scontent.cdninstagram.com on these networks) is not a
+     * measure of the bypass — it kept the home screen yellow while everything worked.
      */
     private val STATUS_HOSTS = mapOf(
+        // measured on TrapHata and Tele2 LTE: these answer through the bypass and are dead without it
         "youtube" to listOf(
             "https://youtubei.googleapis.com/",
-            "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            "https://www.youtube.com/",
             "https://yt3.ggpht.com/",
         ),
+        // i.instagram.com is the app's API host: when no strategy opens it (Tele2 blocks it by address)
+        // the feed really does not refresh, so it belongs here even though it drags the rate down
         "instagram" to listOf(
+            "https://www.instagram.com/",
             "https://i.instagram.com/",
-            "https://static.cdninstagram.com/",
-            "https://scontent.cdninstagram.com/",
+            "https://b-graph.facebook.com/",
         ),
         "facebook" to listOf(
             "https://graph.facebook.com/",
