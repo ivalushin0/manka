@@ -4,6 +4,7 @@ import app.manka.core.Args
 import app.manka.core.NetLists
 import app.manka.core.Profiles
 import app.manka.core.ProxyConfig
+import app.manka.core.Service
 import app.manka.core.Services
 import app.manka.store.KitCleaner
 import org.junit.Assert.assertEquals
@@ -69,6 +70,37 @@ class CoreLogicTest {
         assertEquals(3, blocks.size)
         assertEquals("443,80", r.tcpPorts)
         assertEquals("443", r.udpPorts)
+    }
+
+    @Test
+    fun customServices() {
+        assertEquals("example.com", Services.normalizeDomain("https://www.Example.com/path?x=1"))
+        assertEquals("cdn.example.com", Services.normalizeDomain(" *.CDN.example.com. "))
+        assertEquals("example.com", Services.normalizeDomain("example.com:8443"))
+        // not hosts: no dot, bad labels, empty
+        assertEquals("", Services.normalizeDomain("localhost"))
+        assertEquals("", Services.normalizeDomain("bad_host.example"))
+        assertEquals("", Services.normalizeDomain(""))
+        assertEquals(listOf("a.com", "b.org"), Services.parseDomains("a.com, https://b.org/x\nA.com"))
+
+        val raw = Services.serializeCustom(
+            listOf(
+                Service("custom-1", "Music", listOf("spotify.com", "scdn.co"), emptyList()),
+                // an empty domain list is never saved: there is nothing to scope the strategy to
+                Service("custom-2", "Broken", emptyList(), emptyList()),
+            ),
+        )
+        assertEquals("custom-1\tMusic\tspotify.com,scdn.co", raw)
+        val parsed = Services.parseCustom(raw)
+        assertEquals(1, parsed.size)
+        assertEquals("Music", parsed[0].title)
+        assertEquals(listOf("spotify.com", "scdn.co"), parsed[0].domains)
+        assertEquals("custom-1", Services.byId("custom-1", raw)?.id)
+        assertNull(Services.byId("custom-2", raw))
+        // meta is one service although the home screen checks Instagram and Facebook separately
+        assertEquals("meta", Services.serviceForGroup("instagram")?.id)
+        assertEquals("meta", Services.serviceForGroup("facebook")?.id)
+        assertEquals("youtube", Services.serviceForGroup("youtube")?.id)
     }
 
     @Test

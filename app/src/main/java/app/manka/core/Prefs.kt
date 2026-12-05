@@ -87,8 +87,15 @@ class Prefs(context: Context) {
     /** Drops every per-service strategy of a removed service, in all profiles and engines. */
     fun removeService(service: String) {
         sp.edit {
-            sp.all.keys.filter { it.startsWith("svc_") && it.contains("_$service") }.forEach { remove(it) }
+            // keys are svc_<engine>_<service>[_<profile>]; engine ids have no underscore, so the
+            // second segment is the service itself and a prefix collision cannot match
+            sp.all.keys.filter { key ->
+                val parts = key.removePrefix("svc_").split('_')
+                parts.size >= 2 && parts[1] == service
+            }.forEach { remove(it) }
         }
+        serviceStatus = serviceStatus - service
+        serviceFailed = serviceFailed - service
     }
 
     /** Wi-Fi networks that have their own profile: key -> SSID. */
