@@ -11,7 +11,7 @@ import java.util.zip.ZipInputStream
 object Http {
     private const val UA = "Manka (+https://github.com)"
 
-    private fun open(url: String): HttpURLConnection {
+    private fun resolve(url: String): Pair<HttpURLConnection, String> {
         var current = url
         repeat(6) {
             val c = URL(current).openConnection() as HttpURLConnection
@@ -34,14 +34,23 @@ object Http {
                 c.disconnect()
                 throw IOException("HTTP $code for $current")
             }
-            return c
+            return c to current
         }
         throw IOException("too many redirects")
     }
 
+    private fun open(url: String): HttpURLConnection = resolve(url).first
+
     suspend fun text(url: String): String = withContext(Dispatchers.IO) {
         val c = open(url)
         try { c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
+    }
+
+    /** The address a redirect chain ends at; used to read the release tag without the GitHub API. */
+    suspend fun finalUrl(url: String): String = withContext(Dispatchers.IO) {
+        val (c, resolved) = resolve(url)
+        c.disconnect()
+        resolved
     }
 
     suspend fun download(url: String, dest: File): File = withContext(Dispatchers.IO) {

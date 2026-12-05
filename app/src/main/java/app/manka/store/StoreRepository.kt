@@ -143,17 +143,45 @@ class StoreRepository(
             return Release(tag = "latest", url = item.link, name = item.link.substringAfterLast('/'))
         }
         val repo = item.link.removePrefix("https://github.com/").trim('/')
+        // api.github.com has a 60/hour limit per address, and a mobile carrier's address is shared
+        // by many people: fall back to the release page, which has no such limit.
+        return runCatching { latestFromApi(item, repo) }.getOrNull() ?: latestFromPage(item, repo)
+    }
+
+    private suspend fun latestFromApi(item: StoreItem, repo: String): Release {
         val o = KitLoader.json.parseToJsonElement(Http.text("https://api.github.com/repos/$repo/releases/latest")).jsonObject
         val tag = o.str("tag_name") ?: throw IOException("no release in $repo")
         val assets = o["assets"]?.jsonArray?.mapNotNull { a ->
             val ao = a as? JsonObject ?: return@mapNotNull null
             (ao.str("name") ?: return@mapNotNull null) to (ao.str("browser_download_url") ?: return@mapNotNull null)
         } ?: emptyList()
+        val pick = pickAsset(item, assets)
+        return Release(tag, pick.second, pick.first)
+    }
+
+    private suspend fun latestFromPage(item: StoreItem, repo: String): Release {
+        val page = Http.finalUrl("https://github.com/$repo/releases/latest")
+        val tag = page.substringAfter("/releases/tag/", "").substringBefore('?').substringBefore('#')
+            .ifBlank { throw IOException("no release in $repo") }
+        val html = runCatching {
+            Http.text("https://github.com/$repo/releases/expanded_assets/$tag")
+        }.getOrDefault("")
+        val assets = Regex("""href="([^"]*?/releases/download/[^"]+)"""")
+            .findAll(html)
+            .map { it.groupValues[1].replace("&amp;", "&") }
+            .map { if (it.startsWith("http")) it else "https://github.com$it" }
+            .distinct()
+            .toList()
+        val pick = pickAsset(item, assets.map { it.substringAfterLast('/') to it })
+        return Release(tag, pick.second, pick.first)
+    }
+
+    private fun pickAsset(item: StoreItem, assets: List<Pair<String, String>>): Pair<String, String> {
         val pick = item.preferredFile?.let { p -> assets.firstOrNull { it.first == p || it.first.startsWith(p) } }
             ?: assets.firstOrNull { it.first.endsWith(".zip") }
             ?: assets.firstOrNull()
-            ?: throw IOException("no files in $repo $tag")
-        return Release(tag, pick.second, pick.first)
+            ?: throw IOException("no files in ${item.link}")
+        return pick
     }
 
     suspend fun install(item: StoreItem) {

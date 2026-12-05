@@ -234,27 +234,25 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
             }
         }
         if (inst != null) {
-            when {
-                subscription -> Hint(stringResource(R.string.store_subscription_version))
-                checking -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                    Hint(stringResource(R.string.store_checking_version), Modifier.padding(start = 8.dp))
-                }
-                checkFailed -> {
-                    Hint(stringResource(R.string.store_check_failed))
-                    TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.store_retry)) }
-                }
-                else -> {
-                    Hint(stringResource(R.string.store_installed_version, inst))
-                    if (updateAvailable) {
-                        Hint(stringResource(R.string.store_available_version, avail))
-                    } else if (upToDate) {
-                        Text(
-                            stringResource(R.string.store_up_to_date),
-                            style = HintStyle,
-                            color = StatusColors.ok,
-                        )
+            if (subscription) {
+                Hint(stringResource(R.string.store_subscription_version))
+            } else {
+                Hint(stringResource(R.string.store_installed_version, inst))
+                when {
+                    checking -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        Hint(stringResource(R.string.store_checking_version), Modifier.padding(start = 8.dp))
                     }
+                    checkFailed -> {
+                        Hint(stringResource(R.string.store_check_failed))
+                        TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.store_retry)) }
+                    }
+                    updateAvailable -> Hint(stringResource(R.string.store_available_version, avail))
+                    upToDate -> Text(
+                        stringResource(R.string.store_up_to_date),
+                        style = HintStyle,
+                        color = StatusColors.ok,
+                    )
                 }
             }
         }
