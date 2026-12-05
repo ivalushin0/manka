@@ -178,14 +178,21 @@ class Applier(
         }
         if (proxy != null) files[PROXY_CONFIG] = proxy
         val proxyScript = if (proxy != null) "chmod 0600 $PROXY_CONFIG" else "rm -f $PROXY_CONFIG"
+        // hostlists of deleted services would make nfqws refuse to start, so they are removed — but
+        // only after the new files landed, otherwise a failed transfer leaves the profiles pointing
+        // at missing lists. An empty keep-list removes all svc-*.txt.
+        val keep = files.keys.filter { it.startsWith("${Paths.LISTS}/svc-") }.joinToString(" ") { it.substringAfterLast('/') }
+        val cleanServiceLists =
+            "for f in ${Paths.LISTS}/svc-*.txt; do [ -e \"\$f\" ] || continue; " +
+                "case \" $keep \" in *\" \$(basename \"\$f\") \"*) ;; *) rm -f \"\$f\";; esac; done"
         // profiles are swapped in at once (forgotten networks disappear, a running net-apply never
         // sees a half-written folder); one root call for everything
         val r = try {
             Module.copyIn(
                 files,
-                // stale hostlists of deleted services would otherwise make nfqws refuse to start
-                before = "rm -rf $NEW_PROFILES && rm -f ${Paths.LISTS}/svc-*.txt",
-                after = "rm -rf ${Paths.PROFILES} && mv $NEW_PROFILES ${Paths.PROFILES}\n$proxyScript\n" + excludeListScript(),
+                before = "rm -rf $NEW_PROFILES",
+                after = "rm -rf ${Paths.PROFILES} && mv $NEW_PROFILES ${Paths.PROFILES}\n$proxyScript\n" +
+                    "$cleanServiceLists\n" + excludeListScript(),
             )
         } finally {
             proxy?.delete()
