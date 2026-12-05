@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -43,12 +44,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -64,6 +67,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.manka.core.Engine
+import app.manka.ui.LocalBottomContentPadding
 import app.manka.ui.MainViewModel
 import app.manka.ui.screens.AppsScreen
 import app.manka.ui.screens.AutoSelectScreen
@@ -142,49 +146,65 @@ private fun MankaNav(vm: MainViewModel) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            NavHost(
-                nav,
-                startDestination = "home",
-                modifier = Modifier.fillMaxSize().padding(bottom = if (topLevel) PillSpace else 0.dp),
-            ) {
-                composable("home") { HomeScreen(vm, nav) }
-                composable("auto") { AutoSelectScreen(vm, nav) }
-                composable("store") { StoreScreen(vm) }
-                composable("settings") { SettingsScreen(vm, nav) }
-                composable("telegram") { TelegramScreen(vm) { nav.popBackStack() } }
-                composable("doctor") { DoctorScreen(vm) { nav.popBackStack() } }
-                composable("apps") { AppsScreen(vm) { nav.popBackStack() } }
-                composable("proxy") { ProxyScreen(vm, nav) }
-                composable("proxy_apps") { ProxyAppsScreen(vm) { nav.popBackStack() } }
-                composable("profile") { ProfileScreen(vm, nav) }
-                composable("logs") { LogsScreen(vm) { nav.popBackStack() } }
-                composable(
-                    "presets/{engine}/{net}?service={service}",
-                    arguments = listOf(
-                        navArgument("engine") { type = NavType.StringType },
-                        navArgument("net") { type = NavType.StringType },
-                        navArgument("service") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    ),
-                ) { e ->
-                    val engine = Engine.of(e.arguments?.getString("engine")) ?: Engine.BYEDPI
-                    val profile = e.arguments?.getString("net") ?: "wifi"
-                    PresetsScreen(vm, engine, profile, e.arguments?.getString("service")) { nav.popBackStack() }
-                }
-                composable("history") { HistoryScreen(vm, nav) { nav.popBackStack() } }
-                composable(
-                    "history/{id}",
-                    arguments = listOf(navArgument("id") { type = NavType.StringType }),
-                ) { e ->
-                    HistoryRunScreen(vm, e.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
+            val bottomSpace = if (topLevel) PillSpace else 0.dp
+            CompositionLocalProvider(LocalBottomContentPadding provides bottomSpace) {
+                NavHost(
+                    nav,
+                    startDestination = "home",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    composable("home") { HomeScreen(vm, nav) }
+                    composable("auto") { AutoSelectScreen(vm, nav) }
+                    composable("store") { StoreScreen(vm) }
+                    composable("settings") { SettingsScreen(vm, nav) }
+                    composable("telegram") { TelegramScreen(vm) { nav.popBackStack() } }
+                    composable("doctor") { DoctorScreen(vm) { nav.popBackStack() } }
+                    composable("apps") { AppsScreen(vm) { nav.popBackStack() } }
+                    composable("proxy") { ProxyScreen(vm, nav) }
+                    composable("proxy_apps") { ProxyAppsScreen(vm) { nav.popBackStack() } }
+                    composable("profile") { ProfileScreen(vm, nav) }
+                    composable("logs") { LogsScreen(vm) { nav.popBackStack() } }
+                    composable(
+                        "presets/{engine}/{net}?service={service}",
+                        arguments = listOf(
+                            navArgument("engine") { type = NavType.StringType },
+                            navArgument("net") { type = NavType.StringType },
+                            navArgument("service") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        ),
+                    ) { e ->
+                        val engine = Engine.of(e.arguments?.getString("engine")) ?: Engine.BYEDPI
+                        val profile = e.arguments?.getString("net") ?: "wifi"
+                        PresetsScreen(vm, engine, profile, e.arguments?.getString("service")) { nav.popBackStack() }
+                    }
+                    composable("history") { HistoryScreen(vm, nav) { nav.popBackStack() } }
+                    composable(
+                        "history/{id}",
+                        arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                    ) { e ->
+                        HistoryRunScreen(vm, e.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
+                    }
                 }
             }
 
             if (topLevel) {
-                // Google Photos style: the bar floats above the content, the selected destination
-                // expands into a capsule with its label, the rest stay icons.
+                // Google Photos style: content scrolls behind a soft scrim, and the bar floats on
+                // top instead of sitting in a solid strip.
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.6f to MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                                1f to MaterialTheme.colorScheme.background,
+                            ),
+                        ),
+                )
                 NavigationPill(
                     route = route,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
                     onSelect = { nav.switchTab(it) },
                 )
             }
@@ -200,7 +220,7 @@ private fun NavigationPill(route: String?, modifier: Modifier = Modifier, onSele
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        shadowElevation = 18.dp,
+        shadowElevation = 6.dp,
     ) {
         Row(
             modifier = Modifier.padding(6.dp),

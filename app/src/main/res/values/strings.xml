@@ -447,7 +447,7 @@
     <string name="state_partial">The bypass works, but not every service opened: tap a service below</string>
     <string name="profile_of">Network profile: %s</string>
     <string name="profile_summary">Engine %1$s · strategy: %2$s</string>
-    <string name="profile_open">Profile and strategies</string>
+    <string name="profile_open">Profile</string>
     <string name="health_title">Background site check</string>
     <string name="last_check_failed">Did not open: %s</string>
     <string name="health_hint">The sites to check are set in auto selection. When fewer than half open, Manka selects a strategy by itself (the "Background check" setting).</string>

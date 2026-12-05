@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.manka.R
+
+/** Extra space at the bottom of scrollable screens for the floating navigation pill. */
+val LocalBottomContentPadding = compositionLocalOf { 0.dp }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,7 +100,16 @@ fun ScreenScaffold(
         },
         floatingActionButton = floating,
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) { content(PaddingValues(16.dp)) }
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            content(
+                PaddingValues(
+                    start = 16.dp,
+                    top = 16.dp,
+                    end = 16.dp,
+                    bottom = 16.dp + LocalBottomContentPadding.current,
+                ),
+            )
+        }
     }
 }
 

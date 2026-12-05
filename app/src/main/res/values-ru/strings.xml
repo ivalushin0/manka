@@ -445,7 +445,7 @@
     <string name="state_partial">Обход работает, но не все сервисы открылись — нажмите на сервис ниже</string>
     <string name="profile_of">Профиль сети: %s</string>
     <string name="profile_summary">Движок %1$s · стратегия: %2$s</string>
-    <string name="profile_open">Профиль и стратегии</string>
+    <string name="profile_open">Профиль</string>
     <string name="health_title">Фоновая проверка сайтов</string>
     <string name="last_check_failed">Не открылись: %s</string>
     <string name="health_hint">Сайты для проверки задаются в автоподборе. Если открывается меньше половины, Manka сама подберёт стратегию (настройка «Фоновая проверка»).</string>

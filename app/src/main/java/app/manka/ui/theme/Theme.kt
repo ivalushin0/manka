@@ -12,7 +12,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.manka.R
 
 /**
@@ -73,11 +72,11 @@ private val MankaShapes = Shapes(
  * system font, and the headings silently render regular on those phones.
  */
 private val MankaFont = FontFamily(
-    Font(R.font.manrope_regular, FontWeight.Normal),
-    Font(R.font.manrope_medium, FontWeight.Medium),
-    Font(R.font.manrope_semibold, FontWeight.SemiBold),
-    Font(R.font.manrope_bold, FontWeight.Bold),
-    Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
+    Font(R.font.roboto_regular, FontWeight.Normal),
+    Font(R.font.roboto_medium, FontWeight.Medium),
+    Font(R.font.roboto_semibold, FontWeight.SemiBold),
+    Font(R.font.roboto_bold, FontWeight.Bold),
+    Font(R.font.roboto_extrabold, FontWeight.ExtraBold),
 )
 
 private fun TextStyle.manka() = copy(fontFamily = MankaFont)
@@ -86,10 +85,10 @@ private val MankaTypography = Typography().let { base ->
     Typography(
         displayLarge = base.displayLarge.manka(),
         displayMedium = base.displayMedium.manka(),
-        displaySmall = base.displaySmall.manka().copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+        displaySmall = base.displaySmall.manka().copy(fontWeight = FontWeight.Bold),
         headlineLarge = base.headlineLarge.manka(),
-        headlineMedium = base.headlineMedium.manka().copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-        headlineSmall = base.headlineSmall.manka().copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+        headlineMedium = base.headlineMedium.manka().copy(fontWeight = FontWeight.SemiBold),
+        headlineSmall = base.headlineSmall.manka().copy(fontWeight = FontWeight.Bold),
         titleLarge = base.titleLarge.manka().copy(fontWeight = FontWeight.Bold),
         titleMedium = base.titleMedium.manka().copy(fontWeight = FontWeight.SemiBold),
         titleSmall = base.titleSmall.manka(),
