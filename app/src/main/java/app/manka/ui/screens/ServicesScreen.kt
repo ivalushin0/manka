@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import app.manka.R
 import app.manka.core.Engine
-import app.manka.core.Preset
 import app.manka.core.Service
 import app.manka.core.Services
 import app.manka.switchTab
@@ -66,6 +65,8 @@ fun ServicesScreen(vm: MainViewModel, nav: NavHostController) {
     val profile = status.ownProfile
     val engine = prefs.engine(profile)
     val services = remember(version) { prefs.services }
+    // AUTO presets appear while a selection runs: the strategy name follows the repository
+    val strategyNames = remember(presets) { presets.associate { it.id to it.name } }
 
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Service?>(null) }
@@ -92,7 +93,7 @@ fun ServicesScreen(vm: MainViewModel, nav: NavHostController) {
                     profile = profile,
                     checking = checking == s.id,
                     version = version,
-                    presets = presets,
+                    strategyNames = strategyNames,
                     onEdit = { editing = s },
                     onDelete = { deleting = s },
                 )
@@ -142,7 +143,7 @@ private fun ServiceCard(
     profile: String,
     checking: Boolean,
     version: Int,
-    presets: List<Preset>,
+    strategyNames: Map<String, String>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -151,7 +152,7 @@ private fun ServiceCard(
     val strategy = when (own) {
         null -> stringResource(R.string.service_use_main)
         Services.OFF -> stringResource(R.string.service_off)
-        else -> presets.firstOrNull { it.id == own }?.name ?: own
+        else -> strategyNames[own] ?: own
     }
     val rate = remember(version) { vm.serviceRate(service) }
     val failed = remember(version) {
@@ -214,7 +215,7 @@ private fun ServiceCard(
                 }
             }
         }
-        if (failed.isNotEmpty()) Hint(stringResource(R.string.services_failed, failed.joinToString(", ")))
+        if (failed.isNotEmpty()) Hint(stringResource(R.string.services_failed_hosts, failed.joinToString(", ")))
     }
 }
 

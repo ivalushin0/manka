@@ -116,7 +116,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _loaded.value = true
             StatusNotifier.update(app, _status.value)
             val s = _status.value
-            if (prefs.enabled && s.engineRunning && !autoSelector.busy &&
+            if (s.values["testing"] == "1" && !autoSelector.busy) {
+                // a killed app leaves the module in test mode: the main engine stays stopped, so every
+                // other app loses the bypass until someone opens Manka again
+                Module.testStop()
+                _status.value = Module.status()
+            }
+            if (prefs.enabled && _status.value.engineRunning && !autoSelector.busy &&
                 System.currentTimeMillis() - prefs.serviceStatusTime > SERVICE_CHECK_INTERVAL
             ) {
                 checkServices()
