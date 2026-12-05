@@ -127,8 +127,10 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
                     requests = requests,
                     timeoutSec = prefs.autoTimeoutSec,
                     // a service is tested against its own handful of hosts: the first strategy that
-                    // opens all of them is the answer, the rest of the candidates only costs time
+                    // opens them (one stubborn CDN host is an address block, not a wrong strategy)
+                    // is the answer, the rest of the candidates only costs time
                     stopAfterPerfect = if (full) 0 else if (target != null) 1 else 3,
+                    stopAtPercent = if (target != null) 90 else 100,
                     byeByeDpi = false,
                 )
                 if (target == ALL_SERVICES) {

@@ -103,6 +103,12 @@ data class AutoRequest(
     val timeoutSec: Int,
     /** Per engine: stop after this many strategies passed every request (0 = test everything). */
     val stopAfterPerfect: Int = 3,
+    /**
+     * What counts as "passed" for [stopAfterPerfect]. One blocked CDN host of a service is usually
+     * an address block, not a wrong strategy, so a service selection stops at 90 % instead of
+     * walking all 50+ store presets looking for a perfect score that no strategy can give.
+     */
+    val stopAtPercent: Int = 100,
     /** Also test the ByeByeDPI strategy list (downloaded from its repository). */
     val byeByeDpi: Boolean = true,
     /** Select a strategy for one service only (see Services); null = the main strategy. */
@@ -243,7 +249,7 @@ class AutoSelector(
                     if (request.engines.size == 1) throw IllegalStateException(result.startError)
                     brokenEngines += engine
                 }
-                if (result.total > 0 && result.ok == result.total) perfect[engine] = (perfect[engine] ?: 0) + 1
+                if (result.total > 0 && result.percent >= request.stopAtPercent) perfect[engine] = (perfect[engine] ?: 0) + 1
             }
             _state.update { it.copy(phase = Phase.DONE, currentEngine = null) }
         } catch (e: kotlinx.coroutines.CancellationException) {
