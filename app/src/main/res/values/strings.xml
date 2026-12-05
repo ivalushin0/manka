@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Manka</string>
 
@@ -44,13 +44,13 @@
     <string name="module_removing">The Manka module is marked for removal and will be deleted on reboot.</string>
     <string name="toggle_bypass">Turn bypass on or off</string>
     <string name="state_off">Bypass is off</string>
-    <string name="state_on">Bypass is on В· %1$s</string>
-    <string name="state_on_net">Bypass is on В· %1$s В· %2$s</string>
+    <string name="state_on">Bypass is on · %1$s</string>
+    <string name="state_on_net">Bypass is on · %1$s · %2$s</string>
     <string name="profile">Network profile</string>
-    <string name="profile_hint">Each network has its own engine and strategy. Now: %1$s (вЂў). Manka switches the profile by itself when the network changes.</string>
+    <string name="profile_hint">Each network has its own engine and strategy. Now: %1$s (•). Manka switches the profile by itself when the network changes.</string>
     <string name="net_wifi">Wi-Fi</string>
     <string name="net_mobile">Mobile</string>
-    <string name="state_starting">StartingвЂ¦</string>
+    <string name="state_starting">Starting…</string>
     <string name="state_failed">Engine failed to start: %1$s. Check the strategy or the logs.</string>
     <string name="engine_failed">%1$s did not start. Try another strategy or open the logs.</string>
     <string name="no_nfqueue">This kernel does not support NFQUEUE, zapret cannot work here. Use ByeDPI.</string>
@@ -62,7 +62,7 @@
     <string name="strategy_choose">Strategies</string>
     <string name="strategy_autoselect">Auto select</string>
     <string name="last_check">Last check %1$s: %2$d%% of sites open</string>
-    <string name="home_subtitle">DPI bypass В· %1$s</string>
+    <string name="home_subtitle">DPI bypass · %1$s</string>
     <string name="home_state_on">Bypass is on</string>
     <string name="home_state_off">Bypass is off</string>
     <string name="home_stat_services">services</string>
@@ -88,20 +88,20 @@
     <!-- telegram -->
     <string name="tgws_background_hint">The proxy is started by the root module, so it keeps working when the screen is off and after reboots. Telegram keeps its connection (and notifications) through it.</string>
     <string name="tgws_battery">Battery</string>
-    <string name="tgws_pool_hint">Number of pre-opened WebSocket connections per data center. Economy mode (0) opens connections only when Telegram needs them вЂ” the lowest battery use; the first connection is a bit slower.</string>
+    <string name="tgws_pool_hint">Number of pre-opened WebSocket connections per data center. Economy mode (0) opens connections only when Telegram needs them — the lowest battery use; the first connection is a bit slower.</string>
     <string name="tgws_pool_eco">Eco</string>
     <string name="tgws_routing">Connection</string>
     <string name="tgws_cf">Cloudflare fallback</string>
     <string name="tgws_cf_hint">Use the public CF proxy domains when Telegram WebSocket servers are blocked (--default-domains)</string>
     <string name="tgws_port">Port</string>
-    <string name="tgws_dc_ips">DC addresses (DC:IP, default 2 and 4 в†’ 149.154.167.220)</string>
+    <string name="tgws_dc_ips">DC addresses (DC:IP, default 2 and 4 → 149.154.167.220)</string>
     <string name="tgws_extra">Extra tg-ws-proxy arguments</string>
     <string name="tgws_new_secret">New secret</string>
     <string name="tgws_secret_hint">After changing the secret or port, tap Connect Telegram again.</string>
     <string name="tgws_status_on">Running</string>
     <string name="tgws_status_off">Stopped</string>
     <string name="tgws_check">Check</string>
-    <string name="tgws_checking">CheckingвЂ¦</string>
+    <string name="tgws_checking">Checking…</string>
     <string name="tgws_check_empty">The module did not answer. Check root access and the module.</string>
     <string name="tgws_copied">Copied</string>
     <string name="tgws_params">Connection details</string>
@@ -143,14 +143,14 @@
     <string name="doctor_hint">The report copies the module status and the Telegram probe: paste it into a bug report.</string>
 
     <!-- presets -->
-    <string name="presets_title">Strategies В· %1$s</string>
+    <string name="presets_title">Strategies · %1$s</string>
     <string name="preset_add">New strategy</string>
     <string name="preset_copy">Copy to mine</string>
     <string name="preset_name">Name</string>
     <string name="preset_args">Arguments</string>
     <string name="preset_tcp">TCP ports (empty = from settings)</string>
     <string name="preset_udp">UDP ports (empty = from settings)</string>
-    <string name="preset_ports">Ports: TCP %1$s В· UDP %2$s</string>
+    <string name="preset_ports">Ports: TCP %1$s · UDP %2$s</string>
     <string name="preset_editor_hint">You can paste winws arguments from a .bat file: --wf-tcp/--wf-udp become ports. Placeholders: $FAKE (fake payloads), $LUA, $LISTS, $EXCLUDE, $KIT, {sni}.</string>
     <string name="presets_hint">Store presets come from CDPI UI kits, the catalogue holds every strategy auto selection tests. Auto select results are saved to the "Auto select" group.</string>
     <string name="source_builtin">Built-in</string>
@@ -192,21 +192,21 @@
     <string name="auto_new">New selection</string>
     <string name="auto_disclaimer">Don\'t switch networks or VPN during the test: the bypass is off while the strategies are tested, so other apps cannot open blocked sites for a few minutes.</string>
     <string name="auto_no_targets">Choose at least one group or add your sites</string>
-    <string name="auto_phase_baseline">Checking sites without bypassвЂ¦</string>
+    <string name="auto_phase_baseline">Checking sites without bypass…</string>
     <string name="auto_phase_testing">Testing strategy %1$d of %2$d</string>
     <string name="auto_phase_done">Done</string>
     <string name="auto_phase_cancelled">Stopped</string>
     <string name="auto_phase_error">Error: %1$s</string>
     <string name="auto_running_hint">You can leave this screen, the test continues.</string>
     <string name="auto_baseline">Without bypass %1$d of %2$d sites open</string>
-    <string name="auto_blocked_list">Blocked (вњ— = does not open):</string>
-    <string name="auto_blocked_count">%1$d blocked вЂ” tap to show</string>
+    <string name="auto_blocked_list">Blocked (✗ = does not open):</string>
+    <string name="auto_blocked_count">%1$d blocked — tap to show</string>
     <string name="seconds_short">%1$ds</string>
-    <string name="auto_nothing_blocked">All sites open without bypass вЂ” nothing to fix for this list.</string>
+    <string name="auto_nothing_blocked">All sites open without bypass — nothing to fix for this list.</string>
     <string name="auto_best">Best result: %1$d%%</string>
     <string name="auto_none_found">No working strategy found</string>
     <string name="auto_none_hint">Try the full mode, another engine, or check DNS (Private DNS can help against DNS spoofing).</string>
-    <string name="auto_result">%1$d%% В· %2$d/%3$d В· %4$d ms</string>
+    <string name="auto_result">%1$d%% · %2$d/%3$d · %4$d ms</string>
     <string name="auto_start_failed">The engine did not start with these arguments</string>
     <string name="auto_apply">Apply</string>
     <string name="auto_applied">Strategy applied</string>
@@ -231,7 +231,7 @@
     <string name="store_check_failed_short">Check failed</string>
     <string name="store_update_available_short">Update available</string>
     <string name="store_auto_short">Auto</string>
-    <string name="store_checking_version">Checking for a newer versionвЂ¦</string>
+    <string name="store_checking_version">Checking for a newer version…</string>
     <string name="store_check_failed">Could not check the version: GitHub did not answer.</string>
     <string name="store_retry">Retry</string>
     <string name="store_update_to">Update to %1$s</string>
@@ -240,10 +240,10 @@
     <string name="store_bundled">Built into the Manka module</string>
     <string name="store_unsupported">Windows only</string>
     <string name="store_lists_card">Manka lists</string>
-    <string name="store_lists_version">Version %1$d В· updated %2$s</string>
+    <string name="store_lists_version">Version %1$d · updated %2$s</string>
     <string name="store_lists_never">Not updated yet</string>
     <string name="store_lists_auto">Updated automatically once a day.</string>
-    <string name="store_auto_hint">Installed kits update in the background every 3 days (Settings в†’ Automatic kit updates). Manka lists update once a day.</string>
+    <string name="store_auto_hint">Installed kits update in the background every 3 days (Settings → Automatic kit updates). Manka lists update once a day.</string>
 
     <!-- apps -->
     <string name="apps_title">Apps</string>
@@ -262,7 +262,7 @@
     <string name="ipv6">IPv6</string>
     <string name="ipv6_hint">Apply the bypass to IPv6 traffic too</string>
     <string name="dns_title">DNS</string>
-    <string name="dns_hint">Where DNS requests go while bypass is on. The ISP DNS often answers blocked sites (Instagram, etc.) with a stub or nothing, and some ISPs do the same to plain DNS sent to public servers вЂ” then no strategy helps. Google / Cloudflare / Quad9 are encrypted (DNS-over-HTTPS), the ISP cannot see or alter them. A custom server below is plain DNS.</string>
+    <string name="dns_hint">Where DNS requests go while bypass is on. The ISP DNS often answers blocked sites (Instagram, etc.) with a stub or nothing, and some ISPs do the same to plain DNS sent to public servers — then no strategy helps. Google / Cloudflare / Quad9 are encrypted (DNS-over-HTTPS), the ISP cannot see or alter them. A custom server below is plain DNS.</string>
     <string name="dns_system">System</string>
     <string name="dns_google">Google</string>
     <string name="dns_cloudflare">Cloudflare</string>
@@ -289,7 +289,7 @@
     <string name="logs_empty">No logs yet</string>
     <string name="language">Language</string>
     <string name="language_system">System</string>
-    <string name="language_ru">Р СѓСЃСЃРєРёР№</string>
+    <string name="language_ru">Русский</string>
     <string name="language_en">English</string>
     <string name="about">About</string>
     <string name="about_version">Manka %1$s</string>
@@ -312,26 +312,26 @@
     <string name="auto_all_hint">Tests zapret2, zapret and ByeDPI one after another and tells which engine suits this network best. Takes longer.</string>
     <string name="auto_recommend_title">Best for %1$s</string>
     <string name="auto_recommend">Use %1$s: %2$d%% of requests pass</string>
-    <string name="auto_engine_best">%1$s: best %2$d%% В· %3$d ms</string>
+    <string name="auto_engine_best">%1$s: best %2$d%% · %3$d ms</string>
     <string name="auto_engine_none">%1$s: nothing worked</string>
     <string name="auto_recommend_apply">Use %1$s for this network</string>
     <string name="history_title">Selection history</string>
     <string name="history_empty">No saved selections yet. Every selection that finds a working strategy appears here.</string>
-    <string name="history_summary">Best %1$d%% В· %2$d working of %3$d tested</string>
+    <string name="history_summary">Best %1$d%% · %2$d working of %3$d tested</string>
     <string name="history_apply_hint">Apply puts the strategy into the profile: %1$s.</string>
     <string name="update_title">App update</string>
     <string name="update_check">Check for updates</string>
-    <string name="update_checking">CheckingвЂ¦</string>
+    <string name="update_checking">Checking…</string>
     <string name="update_latest">You have the latest version</string>
     <string name="update_available">Version %1$s is available</string>
     <string name="update_install">Download and install</string>
     <string name="update_hint">The app restarts by itself, the module is updated right after.</string>
-    <string name="update_downloading">DownloadingвЂ¦ %1$d%%</string>
-    <string name="update_installing">InstallingвЂ¦ the app will restart</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_installing">Installing… the app will restart</string>
     <string name="update_error">Update failed: %1$s</string>
-    <string name="update_no_restart">Update installed, but the app did not restart вЂ” open it again</string>
+    <string name="update_no_restart">Update installed, but the app did not restart — open it again</string>
     <string name="diag">App diagnostics</string>
-    <string name="diag_started">%1$s: checking DNS, IPv6 and the app hostsвЂ¦</string>
+    <string name="diag_started">%1$s: checking DNS, IPv6 and the app hosts…</string>
     <string name="diag_all">All</string>
     <!-- per-service strategies -->
     <string name="service_strategies">Service strategies (%1$d own)</string>
@@ -344,7 +344,7 @@
     <string name="services_time">Checked %1$s</string>
     <string name="services_tap_hint">Tap a service to see what did not open and what to do.</string>
     <string name="services_check">Check now</string>
-    <string name="services_checking">CheckingвЂ¦</string>
+    <string name="services_checking">Checking…</string>
     <string name="tab_services">Services</string>
     <string name="services_profile">Network profile: %1$s</string>
     <string name="services_hint">Every app or site here gets its own strategy, limited to its domains; the rest keeps the main strategy. Changes apply to the current network profile. Own strategies work with zapret / zapret2.</string>
@@ -373,10 +373,10 @@
     <string name="auto_target_main_hint">The main strategy of the network, used for all sites.</string>
     <string name="auto_target_service_hint">zapret / zapret2 only: the strategy is tested on the app hosts of the service and becomes its own strategy. \"Every service in a row\" selects for all of them one by one and applies the winners.</string>
     <string name="auto_queue_title">Selection by service</string>
-    <string name="auto_queue_testing">%1$s вЂ” testingвЂ¦</string>
-    <string name="auto_queue_waiting">%1$s вЂ” waiting</string>
-    <string name="auto_queue_none">%1$s вЂ” nothing worked</string>
-    <string name="auto_queue_result">%1$s вЂ” %2$d%%, applied</string>
+    <string name="auto_queue_testing">%1$s — testing…</string>
+    <string name="auto_queue_waiting">%1$s — waiting</string>
+    <string name="auto_queue_none">%1$s — nothing worked</string>
+    <string name="auto_queue_result">%1$s — %2$d%%, applied</string>
     <string name="auto_queue_applied">The best strategies were saved as the services\' own strategies.</string>
     <!-- bypass options -->
     <string name="discord_voice">Discord voice (UDP)</string>
@@ -387,12 +387,12 @@
     <string name="auto_store_update_hint">Every few days, with the background check: installed kits and lists are updated to their latest release.</string>
     <string name="status_notification">Status notification</string>
     <string name="status_notification_hint">Shows engine and network in the shade, with an on/off button.</string>
-    <string name="load_title">Load since start (CPU В· memory):</string>
-    <string name="load_line">%1$s: %2$s%% В· %3$d MB</string>
+    <string name="load_title">Load since start (CPU · memory):</string>
+    <string name="load_line">%1$s: %2$s%% · %3$d MB</string>
     <string name="load_hint">Average CPU share since the process started. Without connbytes in the kernel more packets go through the engine; zapret usually costs less than ByeDPI, TG WS Proxy mostly depends on how much Telegram is used.</string>
     <!-- backup -->
     <string name="backup_title">Backup</string>
-    <string name="backup_hint">Settings, network profiles, chosen and own strategies, app list вЂ” in one file.</string>
+    <string name="backup_hint">Settings, network profiles, chosen and own strategies, app list — in one file.</string>
     <string name="backup_save">Save to file</string>
     <string name="backup_load">Restore from file</string>
     <string name="backup_saved">Backup saved</string>
@@ -425,10 +425,10 @@
     <string name="dns_sum_plain">%1$s, unencrypted</string>
     <string name="apps_sum_exclude">Bypass for all apps, excluded: %1$d</string>
     <string name="apps_sum_only">Bypass only for selected apps: %1$d</string>
-    <string name="ports_sum">TCP %1$s В· UDP %2$s В· ByeDPI %3$s</string>
+    <string name="ports_sum">TCP %1$s · UDP %2$s · ByeDPI %3$s</string>
     <string name="check_sum">every %1$d h</string>
     <string name="check_sum_off">off</string>
-    <string name="module_sum">Version %1$s В· logs, load</string>
+    <string name="module_sum">Version %1$s · logs, load</string>
     <string name="module_sum_missing">Not installed</string>
     <string name="backup_sum">Settings and strategies in a file</string>
     <!-- proxy for apps -->
@@ -439,7 +439,7 @@
     <string name="proxy_key">Server key</string>
     <string name="proxy_key_empty">Paste the server key</string>
     <string name="proxy_paste">Paste</string>
-    <string name="proxy_key_hint">Key from AmneziaVPN: Settings в†’ Servers в†’ your server в†’ Share в†’ XRay protocol. vpn://, vless://, trojan://, ss:// keys and an Xray JSON config work. The key stays on the phone and is not part of backups.</string>
+    <string name="proxy_key_hint">Key from AmneziaVPN: Settings → Servers → your server → Share → XRay protocol. vpn://, vless://, trojan://, ss:// keys and an Xray JSON config work. The key stays on the phone and is not part of backups.</string>
     <string name="proxy_apps_title">Apps through the proxy</string>
     <string name="proxy_apps_hint">In the checked apps the listed addresses go through your server, everything else as before, through the bypass.</string>
     <string name="proxy_apps_none">No apps chosen</string>
@@ -447,9 +447,9 @@
     <string name="proxy_check">Check</string>
     <string name="proxy_check_hint">Shows the address and country services see for the chosen apps.</string>
     <string name="proxy_check_button">Check</string>
-    <string name="proxy_checking">CheckingвЂ¦</string>
+    <string name="proxy_checking">Checking…</string>
     <string name="proxy_check_failed">The server did not answer. Check the key and that the server works.</string>
-    <string name="proxy_check_result">Exit: %1$s В· %2$s\n%3$s</string>
+    <string name="proxy_check_result">Exit: %1$s · %2$s\n%3$s</string>
     <string name="proxy_unavailable">Not available on this CPU (64-bit ARM needed)</string>
     <string name="proxy_off">Off</string>
     <string name="proxy_no_key">No server key</string>
@@ -472,7 +472,7 @@
     <!-- home screen -->
     <string name="state_partial">The bypass works, but not every service opened: tap a service below</string>
     <string name="profile_of">Network profile: %s</string>
-    <string name="profile_summary">Engine %1$s В· strategy: %2$s</string>
+    <string name="profile_summary">Engine %1$s · strategy: %2$s</string>
     <string name="profile_open">Profile</string>
     <string name="health_title">Background site check</string>
     <string name="last_check_failed">Did not open: %s</string>
@@ -495,12 +495,10 @@
     <string name="close">Close</string>
     <!-- auto selection, simple mode -->
     <string name="auto_simple_title">Selection for network: %s</string>
-    <string name="auto_simple_summary">Selecting: %1$s В· engine: %2$s В· mode: %3$s</string>
-    <string name="auto_simple_sites"> В· site sets to check: %d</string>
+    <string name="auto_simple_summary">Selecting: %1$s · engine: %2$s · mode: %3$s</string>
+    <string name="auto_simple_sites"> · site sets to check: %d</string>
     <string name="auto_simple_more">Advanced settings</string>
     <string name="auto_simple_hide">Hide settings</string>
     <string name="list_only">Only process sites from lists</string>
     <string name="list_only_hint">Store subscription lists + own sites + exclusions are processed; everything else goes direct. Services with their own strategy are unaffected.</string>
 </resources>
-
-
