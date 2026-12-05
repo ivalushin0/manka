@@ -6,6 +6,8 @@ import app.manka.core.Module
 import app.manka.core.Root
 import app.manka.core.Service
 import app.manka.core.Services
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Quick availability check for the home screen: a few hosts of every app through the running
@@ -76,38 +78,52 @@ object ServiceCheck {
             val list = Targets.forService(s)
             if (list.isNotEmpty()) urls[s.id] = list
         }
-        val results = Checks.sites(urls.values.flatten().distinct(), 1, timeoutSec).associateBy { it.url }
-        for ((id, list) in urls) {
-            val bad = list.filter { (results[it]?.ok ?: 0) == 0 }
-            rates[id] = (list.size - bad.size) * 100 / list.size.coerceAtLeast(1)
-            failed[id] = bad.map(::host)
-        }
 
-        // WhatsApp: as its own connections go, to the remapped address when the remap is on
-        if (app.applier.uidsOf(Applier.WHATSAPP).isNotEmpty() && RootChecker.available()) {
-            val connectTo = status.metaIp?.let { "--connect-to ::$it:" }.orEmpty()
-            val r = RootChecker.check(WHATSAPP_URLS, 1, timeoutSec, extraArgs = connectTo)
-            val bad = r.filter { it.ok == 0 }
-            rates[WHATSAPP] = (r.size - bad.size) * 100 / r.size.coerceAtLeast(1)
-            failed[WHATSAPP] = bad.map { host(it.url) }
-        }
-        if (prefs.tgws) {
-            // tgws-probe prints "ok: pid ..., port ..., uptime ..." (and route lines), not just "ok"
-            val ok = status.tgwsRunning && Module.run("tgws-probe", 60).out.lines().any { it.trim().startsWith("ok") }
-            rates[TELEGRAM] = if (ok) 100 else 0
-            failed[TELEGRAM] = emptyList()
-        }
-        if (prefs.proxy && status.proxyRunning) {
-            val (ok, country) = gemini(app)
-            // null: the check could not run at all (that app had no network right now), keep the
-            // last result instead of reporting a false outage
-            rates[GEMINI] = when (ok) {
-                null -> prefs.serviceStatus[GEMINI] ?: 0
-                true -> 100
-                false -> 0
+        // the four checks are independent and each may wait for its own timeout: run them together
+        // so a dead proxy server does not add its 8 s to the site check and the other way round
+        coroutineScope {
+            val sites = async {
+                val results = Checks.sites(urls.values.flatten().distinct(), 1, timeoutSec).associateBy { it.url }
+                urls.mapValues { (_, list) ->
+                    val bad = list.filter { (results[it]?.ok ?: 0) == 0 }
+                    (list.size - bad.size) * 100 / list.size.coerceAtLeast(1) to bad.map(::host)
+                }
             }
-            failed[GEMINI] = emptyList()
-            if (country != null) prefs.proxyCountry = country
+            val whatsapp = async<Pair<String, Pair<Int, List<String>>>?> {
+                if (app.applier.uidsOf(Applier.WHATSAPP).isEmpty() || !RootChecker.available()) null
+                else {
+                    val connectTo = status.metaIp?.let { "--connect-to ::$it:" }.orEmpty()
+                    val r = RootChecker.check(WHATSAPP_URLS, 1, timeoutSec, extraArgs = connectTo)
+                    val bad = r.filter { it.ok == 0 }
+                    WHATSAPP to ((r.size - bad.size) * 100 / r.size.coerceAtLeast(1) to bad.map { host(it.url) })
+                }
+            }
+            val telegram = async<Pair<String, Pair<Int, List<String>>>?> {
+                if (!prefs.tgws) null else {
+                    // tgws-probe prints "ok: pid ..., port ..., uptime ..." (and route lines), not just "ok"
+                    val ok = status.tgwsRunning && Module.run("tgws-probe", 60).out.lines().any { it.trim().startsWith("ok") }
+                    val rate = if (ok) 100 else 0
+                    TELEGRAM to (rate to emptyList())
+                }
+            }
+            val geminiCheck = async {
+                if (prefs.proxy && status.proxyRunning) gemini(app) else null
+            }
+
+            sites.await().forEach { (id, v) -> rates[id] = v.first; failed[id] = v.second }
+            whatsapp.await()?.let { (id, v) -> rates[id] = v.first; failed[id] = v.second }
+            telegram.await()?.let { (id, v) -> rates[id] = v.first; failed[id] = v.second }
+            geminiCheck.await()?.let { (ok, country) ->
+                // null: the check could not run at all (that app had no network right now), keep the
+                // last result instead of reporting a false outage
+                rates[GEMINI] = when (ok) {
+                    null -> prefs.serviceStatus[GEMINI] ?: 0
+                    true -> 100
+                    false -> 0
+                }
+                failed[GEMINI] = emptyList()
+                if (country != null) prefs.proxyCountry = country
+            }
         }
 
         prefs.serviceStatus = rates
@@ -149,12 +165,15 @@ object ServiceCheck {
         val apps = app.prefs.proxyApps
         val google = "com.google.android.googlequicksearchbox"
         val uid = app.applier.uidsOf(if (google in apps) setOf(google) else apps).firstOrNull() ?: return null to null
+        // both requests in parallel: a dead server costs one 8 s timeout instead of two
         val out = Root.exec(
             "su $uid -G 3003 -c " + Root.q(
-                "echo country=\$(curl -s -m 12 https://ipinfo.io/country); " +
-                    "echo code=\$(curl -s -o /dev/null -m 12 -w '%{http_code}' https://gemini.google.com/app)",
+                "c=\$(mktemp); g=\$(mktemp); " +
+                    "curl -s -m 8 https://ipinfo.io/country > \"\$c\" & " +
+                    "curl -s -o /dev/null -m 8 -w '%{http_code}' https://gemini.google.com/app > \"\$g\" & " +
+                    "wait; echo country=\$(cat \"\$c\"); echo code=\$(cat \"\$g\"); rm -f \"\$c\" \"\$g\"",
             ),
-            40,
+            25,
         ).out
         val country = Regex("country=([A-Z]{2})").find(out)?.groupValues?.get(1)
         val code = Regex("code=(\\d+)").find(out)?.groupValues?.get(1)?.toIntOrNull()

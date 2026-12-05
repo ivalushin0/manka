@@ -197,12 +197,53 @@ object Services {
         val out = mutableListOf<List<String>>()
         fun collectGlobals(args: List<String>) = args.filter { isGlobal(it) }.forEach { globals += it }
 
+        // nfqws2 keeps blob names in one global namespace. Two kits often ship the same file
+        // under the same hash name, and the engine exits at startup on a duplicate. An identical
+        // definition is reused; a different file under a taken name is renamed together with its
+        // references inside that strategy (they look like "tls_client_hello=z1_...").
+        val blobs = HashMap<String, String>()
+        val blobByValue = HashMap<String, String>()
+        var blobSeq = 0
+        fun blobName(name: String, value: String): String {
+            blobByValue[value]?.let { return it }
+            val unique = if (name !in blobs) name else {
+                var n: String
+                do {
+                    blobSeq++
+                    n = "${name}_$blobSeq"
+                } while (n in blobs)
+                n
+            }
+            blobs[unique] = value
+            blobByValue[value] = unique
+            return unique
+        }
+        fun prepare(args: List<String>): List<String> {
+            val rename = LinkedHashMap<String, String>()
+            for (a in args) {
+                if (!a.startsWith("--blob=")) continue
+                val def = a.removePrefix("--blob=")
+                val name = def.substringBefore(':', "")
+                if (name.isEmpty()) continue
+                rename[name] = blobName(name, def.substringAfter(':', ""))
+            }
+            if (rename.all { (old, new) -> old == new }) return args
+            return args.map { a ->
+                var r = a
+                for ((old, new) in rename) if (old != new) {
+                    r = r.replace(Regex("(?<![A-Za-z0-9_])${Regex.escape(old)}(?![A-Za-z0-9_])"), new)
+                }
+                r
+            }
+        }
+
         val svcTcp = mutableListOf<String>()
         val svcUdp = mutableListOf<String>()
         for (s in services) {
-            collectGlobals(s.part.args)
+            val prepared = prepare(s.part.args)
+            collectGlobals(prepared)
             val kept = mutableListOf<List<String>>()
-            for (b in blocks(s.part.args)) {
+            for (b in blocks(prepared)) {
                 val body = b.filter { !isGlobal(it) }
                 if (isHostless(body)) {
                     if (s.keepVoice) kept += body
@@ -216,8 +257,9 @@ object Services {
             svcUdp += portsOf(kept, "udp", s.part.udpPorts).split(',').filter { it != "443" || "443" in s.part.udpPorts.split(',') }.joinToString(",")
         }
         if (main != null) {
-            collectGlobals(main.args)
-            for (b in blocks(main.args)) {
+            val prepared = prepare(main.args)
+            collectGlobals(prepared)
+            for (b in blocks(prepared)) {
                 out += b.filter { !isGlobal(it) } + excluded.map { "--hostlist-exclude=$it" }
             }
         }

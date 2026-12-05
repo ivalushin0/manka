@@ -104,6 +104,38 @@ class CoreLogicTest {
     }
 
     @Test
+    fun mergeBlobNamesAcrossStrategies() {
+        fun part(path: String) = Services.Part(
+            listOf(
+                "--blob=z1_aaaa:@/kits/$path/fake.bin",
+                "--filter-tcp=443",
+                "--lua-desync=desync:tls_client_hello=z1_aaaa:repeats=2",
+            ),
+            "443", "443",
+        )
+        // two kits share the hash name but point at different files, one repeats the same file
+        val r = Services.merge(
+            main = part("main"),
+            services = listOf(
+                Services.Scoped("/lists/svc-a.txt", part("a"), keepVoice = false),
+                Services.Scoped("/lists/svc-b.txt", part("a"), keepVoice = false),
+            ),
+            excluded = listOf("/lists/svc-a.txt", "/lists/svc-b.txt"),
+        )
+        val blobs = r.args.filter { it.startsWith("--blob=") }
+        // the main file and one copy of the shared service file; nfqws2 refuses duplicate names
+        assertEquals(2, blobs.size)
+        assertEquals(blobs.size, blobs.map { it.removePrefix("--blob=").substringBefore(':') }.distinct().size)
+        assertEquals(1, blobs.count { it.endsWith("/main/fake.bin") })
+        assertEquals(1, blobs.count { it.endsWith("/a/fake.bin") })
+        // the shared service file keeps the name, the main kit gets a fresh one
+        val blocks = r.args.joinToString(" ").split(" --new ")
+        assertTrue(blocks.first { "--hostlist=/lists/svc-a.txt" in it }.contains("tls_client_hello=z1_aaaa:"))
+        assertTrue(blocks.first { "--hostlist=/lists/svc-b.txt" in it }.contains("tls_client_hello=z1_aaaa:"))
+        assertTrue(blocks.last().contains("tls_client_hello=z1_aaaa_1"))
+    }
+
+    @Test
     fun netLists() {
         assertTrue(NetLists.DEFAULT.complete)
         assertEquals(ProxyConfig.GEMINI_DOMAINS, NetLists.DEFAULT.geminiDomains)
