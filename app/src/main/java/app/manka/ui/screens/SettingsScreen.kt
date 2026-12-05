@@ -199,6 +199,12 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                     enabled = status.usable,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.exclude_sites)) }
+                SwitchRow(
+                    title = stringResource(R.string.list_only),
+                    subtitle = stringResource(R.string.list_only_hint),
+                    checked = prefs.listOnly,
+                    onChange = { prefs.listOnly = it; applyIfOn() },
+                )
             }
 
             FoldCard(

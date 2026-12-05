@@ -235,6 +235,10 @@ class Prefs(context: Context) {
     var customSites: String
         get() = str("custom_sites", "")
         set(v) = sp.edit { putString("custom_sites", v) }
+    /** Only sites from installed subscription lists + [customSites] are processed; the rest goes direct. */
+    var listOnly: Boolean
+        get() = sp.getBoolean("list_only", false)
+        set(v) = sp.edit { putBoolean("list_only", v) }
     var autoFullMode: Boolean
         get() = sp.getBoolean("auto_full", false)
         set(v) = sp.edit { putBoolean("auto_full", v) }

@@ -210,6 +210,8 @@ object Services {
         excluded: List<String>,
         extra: List<List<String>> = emptyList(),
         off: List<String> = emptyList(),
+        /** list-only mode: only hosts in these lists are processed; empty = process everything else */
+        listOnly: List<String> = emptyList(),
     ): Part {
         val globals = LinkedHashSet<String>()
         val out = mutableListOf<List<String>>()
@@ -286,7 +288,8 @@ object Services {
             val prepared = prepare(main.args)
             collectGlobals(prepared)
             for (b in blocks(prepared)) {
-                out += b.filter { !isGlobal(it) } + keep.map { "--hostlist-exclude=$it" }
+                out += b.filter { !isGlobal(it) } + keep.map { "--hostlist-exclude=$it" } +
+                    listOnly.map { "--hostlist=$it" }
             }
         }
         out += extra.filter { it.isNotEmpty() }

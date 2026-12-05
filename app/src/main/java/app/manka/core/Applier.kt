@@ -15,6 +15,21 @@ class Applier(
 ) {
     data class EngineConfig(val args: List<String>, val tcpPorts: String, val udpPorts: String)
 
+    /** Installed subscription lists + the app's own custom-sites file, for list-only mode. */
+    @Volatile private var listsOnlyTargets: List<String> = emptyList()
+
+    private suspend fun refreshListsOnly() {
+        if (!prefs.listOnly) { listsOnlyTargets = emptyList(); return }
+        // `find` on the phone: kit lists live in kits/, here are subscriptions + generated files
+        val found = Root.exec(
+            "find ${Paths.LISTS} -maxdepth 1 -type f -name '*.txt' " +
+                "! -name 'manka-exclude.txt' ! -name 'manka-subscriptions.txt' ! -name 'svc-*' " +
+                "! -name '$CUSTOM_LIST' 2>/dev/null",
+        ).out.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val custom = "${Paths.LISTS}/$CUSTOM_LIST"
+        listsOnlyTargets = (found + custom).sorted()
+    }
+
     fun engineConfig(engine: Engine, preset: Preset): EngineConfig {
         val rendered = PresetRenderer.render(preset, prefs)
         val args = Args.resolve(
@@ -119,6 +134,7 @@ class Applier(
     private val lock = Mutex()
 
     suspend fun apply(): ModuleStatus = lock.withLock {
+        refreshListsOnly()
         writeConfigLocked()
         Module.start()
     }
@@ -133,7 +149,7 @@ class Applier(
         if (engine == Engine.BYEDPI) return main
         val overrides = prefs.services.mapNotNull { s -> prefs.servicePreset(engine, key, s.id)?.let { s to it } }
         val voice = prefs.discordVoice
-        if (overrides.isEmpty() && !voice) return main
+        if (overrides.isEmpty() && !voice && listsOnlyTargets.isEmpty()) return main
 
         val scoped = overrides.mapNotNull { (s, id) ->
             if (id == Services.OFF) return@mapNotNull null
@@ -148,6 +164,7 @@ class Applier(
             excluded = overrides.map { Services.listPath(it.first.id) },
             extra = if (voice) listOf(Services.voiceArgs(engine)) else emptyList(),
             off = overrides.filter { it.second == Services.OFF }.map { Services.listPath(it.first.id) },
+            listOnly = listsOnlyTargets,
         )
         val udp = if (voice) Args.ports(merged.udpPorts + "," + Services.VOICE_PORTS) else merged.udpPorts
         return EngineConfig(merged.args, merged.tcpPorts.ifEmpty { "80,443" }, udp)
@@ -155,7 +172,7 @@ class Applier(
 
     fun profileKeys(): List<String> = listOf(Profiles.WIFI, Profiles.MOBILE) + prefs.knownWifi.keys.sorted()
 
-    suspend fun writeConfig() = lock.withLock { writeConfigLocked() }
+    suspend fun writeConfig() = lock.withLock { refreshListsOnly(); writeConfigLocked() }
 
     private suspend fun writeConfigLocked() {
         presets.awaitLoaded()
@@ -166,6 +183,10 @@ class Applier(
         )
         for (s in prefs.services) {
             files[Services.listPath(s.id)] = tmp("svc-${s.id}.txt", Services.listContent(s))
+        }
+        // list-only mode: the user's own sites are one of the lists the main strategy is limited to
+        if (prefs.listOnly) {
+            files["${Paths.LISTS}/$CUSTOM_LIST"] = tmp(CUSTOM_LIST, app.manka.autoselect.Targets.parseCustom(prefs.customSites).joinToString("\n", postfix = "\n"))
         }
         for (key in profileKeys()) {
             val cfg = profileConfig(key)
@@ -214,6 +235,7 @@ class Applier(
     companion object {
         private const val NEW_PROFILES = "${Paths.PROFILES}.new"
         private const val PROXY_CONFIG = "${Paths.DATA}/proxy.json"
+        private const val CUSTOM_LIST = "manka-custom.txt"
 
         /** Apps the Meta remap applies to (module META_UIDS): its edges serve WhatsApp only. */
         val WHATSAPP = setOf("com.whatsapp", "com.whatsapp.w4b")

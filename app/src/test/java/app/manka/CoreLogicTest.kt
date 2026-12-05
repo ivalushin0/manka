@@ -173,8 +173,25 @@ class CoreLogicTest {
     }
 
     @Test
-    fun netLists() {
-        assertTrue(NetLists.DEFAULT.complete)
+    fun mergeListOnly() {
+        val main = Services.Part(listOf("--filter-tcp=443", "--lua-desync=fake"), "443", "443")
+        val r = Services.merge(
+            main,
+            emptyList(),
+            excluded = emptyList(),
+            listOnly = listOf("/data/adb/manka/lists/SNZEFL041.txt", "/data/adb/manka/lists/manka-custom.txt"),
+        )
+        val blocks = r.args.joinToString(" ").split(" --new ")
+        assertTrue(blocks.isNotEmpty())
+        assertTrue(blocks.all { it.contains("--hostlist=/data/adb/manka/lists/SNZEFL041.txt") })
+        assertTrue(blocks.all { it.contains("--hostlist=/data/adb/manka/lists/manka-custom.txt") })
+        // empty list-only = process everything but the exclusions, as before
+        val r2 = Services.merge(main, emptyList(), excluded = emptyList())
+        assertFalse(r2.args.any { it.startsWith("--hostlist=") })
+    }
+
+    @Test
+    fun netLists() {        assertTrue(NetLists.DEFAULT.complete)
         assertEquals(ProxyConfig.GEMINI_DOMAINS, NetLists.DEFAULT.geminiDomains)
         assertEquals("pclead.co.uk", NetLists.DEFAULT.tgwsCfDomains.first())
         // malformed entries are dropped, an emptied list rejects the whole download
