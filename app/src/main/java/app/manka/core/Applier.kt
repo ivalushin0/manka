@@ -26,7 +26,7 @@ class Applier(
                 "! -name 'manka-exclude.txt' ! -name 'manka-subscriptions.txt' ! -name 'svc-*' " +
                 "! -name '$CUSTOM_LIST' 2>/dev/null",
         ).out.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val customSites = app.manka.autoselect.Targets.parseCustom(prefs.customSites)
+        val customSites = Services.parseDomains(prefs.customSites)
         // nothing to restrict to -> list-only silently does nothing instead of blocking everything
         listsOnlyTargets = (
             found + if (customSites.isNotEmpty()) listOf("${Paths.LISTS}/$CUSTOM_LIST") else emptyList()
@@ -189,7 +189,8 @@ class Applier(
         }
         // list-only mode: the user's own sites are one of the lists the main strategy is limited to
         if (prefs.listOnly) {
-            files["${Paths.LISTS}/$CUSTOM_LIST"] = tmp(CUSTOM_LIST, app.manka.autoselect.Targets.parseCustom(prefs.customSites).joinToString("\n", postfix = "\n"))
+            // host names, not URLs: nfqws matches hostlists; junk lines are dropped
+            files["${Paths.LISTS}/$CUSTOM_LIST"] = tmp(CUSTOM_LIST, Services.parseDomains(prefs.customSites).joinToString("\n", postfix = "\n"))
         }
         for (key in profileKeys()) {
             val cfg = profileConfig(key)
