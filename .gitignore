@@ -11,3 +11,6 @@ captures/
 # produced by CI
 app/src/main/assets/module.zip
 app/src/main/assets/store/
+
+# temporary phone screenshots
+docs/design/_*.png
