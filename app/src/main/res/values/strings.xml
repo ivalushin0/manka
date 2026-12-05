@@ -227,6 +227,10 @@
     <string name="store_installed_version">Installed: %1$s</string>
     <string name="store_available_version">Available: %1$s</string>
     <string name="store_up_to_date">Up to date</string>
+    <string name="store_checking_short">Checking</string>
+    <string name="store_check_failed_short">Check failed</string>
+    <string name="store_update_available_short">Update available</string>
+    <string name="store_auto_short">Auto</string>
     <string name="store_checking_version">Checking for a newer version…</string>
     <string name="store_check_failed">Could not check the version: GitHub did not answer.</string>
     <string name="store_retry">Retry</string>

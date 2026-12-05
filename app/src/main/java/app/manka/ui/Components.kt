@@ -117,6 +117,7 @@ fun ScreenScaffold(
 fun SectionCard(
     modifier: Modifier = Modifier,
     title: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     contentColor: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
@@ -128,8 +129,18 @@ fun SectionCard(
         colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (title != null || trailing != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (title != null) {
+                        Text(
+                            title,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    trailing?.invoke()
+                }
             }
             content()
         }

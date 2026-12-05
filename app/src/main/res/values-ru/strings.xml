@@ -224,7 +224,11 @@
     <string name="store_install_failed">Не удалось установить: %1$s</string>
     <string name="store_installed_version">Установлено: %1$s</string>
     <string name="store_available_version">В сети: %1$s</string>
-    <string name="store_up_to_date">Установлена актуальная версия</string>
+    <string name="store_up_to_date">Актуально</string>
+    <string name="store_checking_short">Проверяю</string>
+    <string name="store_check_failed_short">Ошибка проверки</string>
+    <string name="store_update_available_short">Есть обновление</string>
+    <string name="store_auto_short">Авто</string>
     <string name="store_checking_version">Проверяю, есть ли новая версия…</string>
     <string name="store_check_failed">Не удалось проверить версию: GitHub не ответил.</string>
     <string name="store_retry">Повторить</string>

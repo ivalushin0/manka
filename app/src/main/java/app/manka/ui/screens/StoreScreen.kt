@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,7 +35,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -47,11 +45,11 @@ import app.manka.core.NetLists
 import app.manka.store.StoreCategory
 import app.manka.store.StoreItem
 import app.manka.ui.Hint
-import app.manka.ui.HintStyle
 import app.manka.ui.MainViewModel
 import app.manka.ui.ScreenScaffold
 import app.manka.ui.SectionCard
 import app.manka.ui.StatusColors
+import app.manka.ui.StatusPill
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,7 +167,30 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
         }
     }
 
-    SectionCard(title = item.shortName) {
+    // The state pill in the card header: up to date, update, checking, or the check failed.
+    val inst = installed
+    val avail = available
+    val updateAvailable = !subscription && inst != null && avail != null && avail != inst
+    val upToDate = !subscription && inst != null && avail != null && avail == inst
+    val pillText: String? = when {
+        item.support != StoreItem.Support.INSTALL || inst == null -> null
+        subscription -> stringResource(R.string.store_auto_short)
+        checking -> stringResource(R.string.store_checking_short)
+        checkFailed -> stringResource(R.string.store_check_failed_short)
+        updateAvailable -> stringResource(R.string.store_update_available_short)
+        upToDate -> stringResource(R.string.store_up_to_date)
+        else -> null
+    }
+    val pillColor = when {
+        subscription -> MaterialTheme.colorScheme.tertiary
+        checking -> MaterialTheme.colorScheme.onSurfaceVariant
+        checkFailed || updateAvailable -> StatusColors.warn
+        else -> StatusColors.ok
+    }
+    val trailing: (@Composable () -> Unit)? =
+        if (pillText != null) ({ StatusPill(pillText, pillColor) }) else null
+
+    SectionCard(title = item.shortName, trailing = trailing) {
         Hint(stringResource(R.string.store_by, item.developer))
         if (item.smallDescription.isNotBlank()) Text(item.smallDescription, style = MaterialTheme.typography.bodyMedium)
         if (more && item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall)
@@ -184,10 +205,6 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                 )
             }
         }
-        val inst = installed
-        val avail = available
-        val updateAvailable = !subscription && inst != null && avail != null && avail != inst
-        val upToDate = !subscription && inst != null && avail != null && avail == inst
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             when (item.support) {
                 StoreItem.Support.INSTALL -> {
@@ -238,22 +255,8 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                 Hint(stringResource(R.string.store_subscription_version))
             } else {
                 Hint(stringResource(R.string.store_installed_version, inst))
-                when {
-                    checking -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                        Hint(stringResource(R.string.store_checking_version), Modifier.padding(start = 8.dp))
-                    }
-                    checkFailed -> {
-                        Hint(stringResource(R.string.store_check_failed))
-                        TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.store_retry)) }
-                    }
-                    updateAvailable -> Hint(stringResource(R.string.store_available_version, avail))
-                    upToDate -> Text(
-                        stringResource(R.string.store_up_to_date),
-                        style = HintStyle,
-                        color = StatusColors.ok,
-                    )
-                }
+                if (updateAvailable) Hint(stringResource(R.string.store_available_version, avail))
+                if (checkFailed) TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.store_retry)) }
             }
         }
         if (item.type == "lsubscription" && installed != null) Hint(stringResource(R.string.store_list_path, item.storeId))
