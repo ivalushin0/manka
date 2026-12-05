@@ -162,6 +162,17 @@ object Services {
         "--ipcache-hostname", "--writeable",
     )
 
+    /**
+     * Options that actually modify packets. A kit profile with none of them is a deliberate
+     * "leave these hosts alone" entry (YtDisBystro's netrogat list), and scoping it to a service
+     * would switch the bypass off for that whole service — the first matching profile wins.
+     */
+    private fun isAction(a: String) =
+        a.startsWith("--dpi-desync") || a.startsWith("--lua-desync") || a == "--copy" ||
+            a.startsWith("--copy") || a == "--drop" || a.startsWith("--drop")
+
+    private fun hasAction(block: List<String>) = block.any { isAction(it) }
+
     private fun isScope(a: String) = SCOPE.any { a.startsWith(it) }
     private fun isGlobal(a: String) = GLOBAL.any { a == it || a.startsWith(it) }
 
@@ -190,9 +201,16 @@ object Services {
 
     /**
      * Services first (limited to their hostlists), then [main] with every service in [excluded]
-     * taken out. nfqws uses the first matching profile, so the order matters.
+     * taken out. nfqws uses the first matching profile, so the order matters. Lists in [off]
+     * ("do not process this service") are always taken out of the main strategy.
      */
-    fun merge(main: Part?, services: List<Scoped>, excluded: List<String>, extra: List<List<String>> = emptyList()): Part {
+    fun merge(
+        main: Part?,
+        services: List<Scoped>,
+        excluded: List<String>,
+        extra: List<List<String>> = emptyList(),
+        off: List<String> = emptyList(),
+    ): Part {
         val globals = LinkedHashSet<String>()
         val out = mutableListOf<List<String>>()
         fun collectGlobals(args: List<String>) = args.filter { isGlobal(it) }.forEach { globals += it }
@@ -245,6 +263,9 @@ object Services {
             val kept = mutableListOf<List<String>>()
             for (b in blocks(prepared)) {
                 val body = b.filter { !isGlobal(it) }
+                // a "leave these hosts alone" profile cannot be scoped to a service: it would be the
+                // first match for the service and switch the bypass off for it entirely
+                if (!hasAction(body)) continue
                 if (isHostless(body)) {
                     if (s.keepVoice) kept += body
                     continue
@@ -257,10 +278,15 @@ object Services {
             svcUdp += portsOf(kept, "udp", s.part.udpPorts).split(',').filter { it != "443" || "443" in s.part.udpPorts.split(',') }.joinToString(",")
         }
         if (main != null) {
+            // a service whose strategy gave no usable profile at all must keep the main strategy,
+            // so only the hostlists that really appear above are taken out of the main blocks
+            val scoped = out.flatten().filter { it.startsWith("--hostlist=") }
+                .map { it.removePrefix("--hostlist=") }.toSet()
+            val keep = (excluded.filter { it in scoped } + off).distinct()
             val prepared = prepare(main.args)
             collectGlobals(prepared)
             for (b in blocks(prepared)) {
-                out += b.filter { !isGlobal(it) } + excluded.map { "--hostlist-exclude=$it" }
+                out += b.filter { !isGlobal(it) } + keep.map { "--hostlist-exclude=$it" }
             }
         }
         out += extra.filter { it.isNotEmpty() }

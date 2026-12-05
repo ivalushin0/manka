@@ -136,6 +136,43 @@ class CoreLogicTest {
     }
 
     @Test
+    fun mergeSkipsNoActionProfiles() {
+        // YtDisBystro starts its presets with a "leave these hosts alone" profile (netrogat list):
+        // scoped to a service it would be the first match and switch the bypass off completely
+        val svc = Services.Scoped(
+            "/lists/svc-discord.txt",
+            Services.Part(
+                listOf(
+                    "--filter-tcp=80,443", "--hostlist=/kits/List/netrogat.txt", "--new",
+                    "--filter-tcp=443", "--hostlist=/kits/List/netrogat.txt", "--lua-desync=fake", "--new",
+                    "--filter-udp=443", "--hostlist=/kits/List/netrogat.txt", "--lua-desync=multisplit",
+                ),
+                "80,443", "443",
+            ),
+            keepVoice = false,
+        )
+        val main = Services.Part(listOf("--filter-tcp=443", "--lua-desync=fake"), "443", "443")
+        val r = Services.merge(main, listOf(svc), excluded = listOf("/lists/svc-discord.txt"))
+        val scoped = r.args.joinToString(" ").split(" --new ").filter { "/lists/svc-discord.txt" in it && !it.contains("exclude") }
+        assertEquals(2, scoped.size)
+        assertTrue(scoped.all { "--lua-desync=" in it })
+
+        // a strategy without a single action profile leaves the service to the main strategy
+        val onlyNoop = Services.Scoped(
+            "/lists/svc-x.txt",
+            Services.Part(listOf("--filter-tcp=80,443", "--hostlist=/kits/List/netrogat.txt"), "80,443", ""),
+            keepVoice = false,
+        )
+        val r2 = Services.merge(main, listOf(onlyNoop), excluded = listOf("/lists/svc-x.txt"))
+        assertFalse(r2.args.any { it == "--hostlist-exclude=/lists/svc-x.txt" })
+        assertEquals(0, r2.args.count { it == "--hostlist=/lists/svc-x.txt" })
+
+        // "do not process" is still taken out of the main strategy
+        val r3 = Services.merge(main, emptyList(), excluded = listOf("/lists/svc-x.txt"), off = listOf("/lists/svc-x.txt"))
+        assertTrue(r3.args.any { it == "--hostlist-exclude=/lists/svc-x.txt" })
+    }
+
+    @Test
     fun netLists() {
         assertTrue(NetLists.DEFAULT.complete)
         assertEquals(ProxyConfig.GEMINI_DOMAINS, NetLists.DEFAULT.geminiDomains)

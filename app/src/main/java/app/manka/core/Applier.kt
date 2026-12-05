@@ -147,6 +147,7 @@ class Applier(
             // a service with its own strategy (or switched off) is taken out of the main strategy
             excluded = overrides.map { Services.listPath(it.first.id) },
             extra = if (voice) listOf(Services.voiceArgs(engine)) else emptyList(),
+            off = overrides.filter { it.second == Services.OFF }.map { Services.listPath(it.first.id) },
         )
         val udp = if (voice) Args.ports(merged.udpPorts + "," + Services.VOICE_PORTS) else merged.udpPorts
         return EngineConfig(merged.args, merged.tcpPorts.ifEmpty { "80,443" }, udp)
