@@ -7,9 +7,13 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.manka.R
 
 /**
  * Material 3 Expressive, the vibrant dark scheme of variant 1: violet primary, lavender containers,
@@ -64,15 +68,37 @@ private val MankaShapes = Shapes(
 /**
  * Expressive typography: display and headline styles are heavy (700-800), titles are semibold.
  * Body and label styles keep the base weights so long lists stay calm.
+ *
+ * The font is bundled (Manrope, OFL): some vendor ROMs do not map Compose font weights to their
+ * system font, and the headings silently render regular on those phones.
  */
+private val MankaFont = FontFamily(
+    Font(R.font.manrope_regular, FontWeight.Normal),
+    Font(R.font.manrope_medium, FontWeight.Medium),
+    Font(R.font.manrope_semibold, FontWeight.SemiBold),
+    Font(R.font.manrope_bold, FontWeight.Bold),
+    Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
+)
+
+private fun TextStyle.manka() = copy(fontFamily = MankaFont)
+
 private val MankaTypography = Typography().let { base ->
-    base.copy(
-        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
-        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold),
-        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    Typography(
+        displayLarge = base.displayLarge.manka(),
+        displayMedium = base.displayMedium.manka(),
+        displaySmall = base.displaySmall.manka().copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+        headlineLarge = base.headlineLarge.manka(),
+        headlineMedium = base.headlineMedium.manka().copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+        headlineSmall = base.headlineSmall.manka().copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+        titleLarge = base.titleLarge.manka().copy(fontWeight = FontWeight.Bold),
+        titleMedium = base.titleMedium.manka().copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = base.titleSmall.manka(),
+        bodyLarge = base.bodyLarge.manka(),
+        bodyMedium = base.bodyMedium.manka(),
+        bodySmall = base.bodySmall.manka(),
+        labelLarge = base.labelLarge.manka().copy(fontWeight = FontWeight.SemiBold),
+        labelMedium = base.labelMedium.manka(),
+        labelSmall = base.labelSmall.manka(),
     )
 }
 
