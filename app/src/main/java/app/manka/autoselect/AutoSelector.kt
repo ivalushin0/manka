@@ -197,8 +197,10 @@ class AutoSelector(
             total = candidates.size,
             targets = request.targets,
         )
-        // background: the test engine serves the shell user and curl runs as it (see RootChecker)
-        val viaRoot = request.background && RootChecker.available()
+        // curl bounds the whole request (-m) including DNS; HttpURLConnection does not: a poisoned
+        // lookup kept a candidate at ~60 s instead of ~6 s. The shell user is routed through the
+        // engine under test exactly like the app's own uid.
+        val viaRoot = RootChecker.available()
         val uid = if (viaRoot) RootChecker.UID else Process.myUid()
         suspend fun sites(requests: Int, socks: Int? = null) =
             if (viaRoot) RootChecker.check(request.targets, requests, request.timeoutSec, socks)

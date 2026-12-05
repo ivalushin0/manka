@@ -162,6 +162,9 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     includeStore = true,
                     requests = 1,
                     timeoutSec = prefs.autoTimeoutSec,
+                    // one strategy that opens every host of the service is enough; a background run
+                    // must not sit through 50 candidates on the phone's battery
+                    stopAfterPerfect = 1,
                     service = s.id,
                     background = true,
                 ),
