@@ -26,8 +26,11 @@ class Applier(
                 "! -name 'manka-exclude.txt' ! -name 'manka-subscriptions.txt' ! -name 'svc-*' " +
                 "! -name '$CUSTOM_LIST' 2>/dev/null",
         ).out.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val custom = "${Paths.LISTS}/$CUSTOM_LIST"
-        listsOnlyTargets = (found + custom).sorted()
+        val customSites = app.manka.autoselect.Targets.parseCustom(prefs.customSites)
+        // nothing to restrict to -> list-only silently does nothing instead of blocking everything
+        listsOnlyTargets = (
+            found + if (customSites.isNotEmpty()) listOf("${Paths.LISTS}/$CUSTOM_LIST") else emptyList()
+            ).sorted()
     }
 
     fun engineConfig(engine: Engine, preset: Preset): EngineConfig {
