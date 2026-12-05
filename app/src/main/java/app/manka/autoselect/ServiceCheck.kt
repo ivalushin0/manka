@@ -165,13 +165,13 @@ object ServiceCheck {
         val apps = app.prefs.proxyApps
         val google = "com.google.android.googlequicksearchbox"
         val uid = app.applier.uidsOf(if (google in apps) setOf(google) else apps).firstOrNull() ?: return null to null
-        // both requests in parallel: a dead server costs one 8 s timeout instead of two
+        // both requests in parallel: a dead server costs one 8 s timeout instead of two. No temp
+        // files: the app uid cannot write /data/local/tmp, and each echo is a single short line.
         val out = Root.exec(
             "su $uid -G 3003 -c " + Root.q(
-                "c=\$(mktemp); g=\$(mktemp); " +
-                    "curl -s -m 8 https://ipinfo.io/country > \"\$c\" & " +
-                    "curl -s -o /dev/null -m 8 -w '%{http_code}' https://gemini.google.com/app > \"\$g\" & " +
-                    "wait; echo country=\$(cat \"\$c\"); echo code=\$(cat \"\$g\"); rm -f \"\$c\" \"\$g\"",
+                "echo country=\$(curl -s -m 8 https://ipinfo.io/country) & " +
+                    "echo code=\$(curl -s -o /dev/null -m 8 -w '%{http_code}' https://gemini.google.com/app) & " +
+                    "wait",
             ),
             25,
         ).out

@@ -53,6 +53,13 @@ class ExportStrategiesTest {
                 excluded = Services.all.map { Services.listPath(it.id) },
                 extra = listOf(Services.voiceArgs(engine)),
             )
+            // nfqws2 exits on a repeated blob name, and the supervisor then gives up: the phone
+            // loses the bypass entirely. CI must see this without a device.
+            val blobNames = merged.args.filter { it.startsWith("--blob=") }
+                .map { it.removePrefix("--blob=").substringBefore(':') }
+            check(blobNames.size == blobNames.distinct().size) {
+                "$engine merged command has duplicate blob names: $blobNames"
+            }
             File(out, "${engine.id}.txt").appendText(merged.args.joinToString("\u001f") + "\n")
         }
     }
