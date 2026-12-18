@@ -178,15 +178,15 @@ class AiLogicTest {
 
     @Test
     fun builtInCatalogsParse() {
-        val services = AiCatalog.parseServices(
+        val services = AiCatalogRepo.parseServices(
             """{"version":1,"services":[{"id":"chatgpt","name":"ChatGPT","default":true,"domains":["chatgpt.com"],"probeHost":"chatgpt.com","probePath":"/cdn-cgi/trace","probeMode":"trace"}]}""",
         )
         assertNotNull(services)
         val parsed = services!!
         assertEquals(1, parsed.size)
         assertEquals(setOf("chatgpt"), AiCatalog(parsed, emptyList()).defaultSelected)
-        assertNull(AiCatalog.parseServices("{}"))
-        assertNull(AiCatalog.parseServices("not json"))
-        assertNull(AiCatalog.parseProviders("""{"version":1,"providers":[{"id":"x","name":"X","doh":"http://bad"}]}"""))
+        assertNull(AiCatalogRepo.parseServices("{}"))
+        assertNull(AiCatalogRepo.parseServices("not json"))
+        assertNull(AiCatalogRepo.parseProviders("""{"version":1,"providers":[{"id":"x","name":"X","doh":"http://bad"}]}"""))
     }
 }

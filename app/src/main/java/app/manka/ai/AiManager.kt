@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class AiManager(private val context: Context, private val prefs: Prefs) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val _catalog = MutableStateFlow(AiCatalog.load(context, prefs))
+    private val _catalog = MutableStateFlow(AiCatalogRepo.load(context, prefs))
     val catalog: StateFlow<AiCatalog> = _catalog
     private val _checking = MutableStateFlow(false)
     val checking: StateFlow<Boolean> = _checking
@@ -41,11 +41,11 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
     }
 
     fun reloadCatalog() {
-        _catalog.value = AiCatalog.load(context, prefs)
+        _catalog.value = AiCatalogRepo.load(context, prefs)
     }
 
     suspend fun refreshCatalog(force: Boolean = false): Boolean {
-        val changed = AiCatalog.refresh(context, prefs, force)
+        val changed = AiCatalogRepo.refresh(context, prefs, force)
         reloadCatalog()
         return changed
     }

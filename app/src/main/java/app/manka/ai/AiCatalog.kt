@@ -15,7 +15,7 @@ data class AiCatalog(
 }
 
 /** Built-in catalogs (res/raw) plus the remote copies in net/ of the repository, cached in prefs. */
-object AiCatalog {
+object AiCatalogRepo {
     private const val URL_SERVICES = "https://raw.githubusercontent.com/ivalushin0/manka/main/net/ai-services.json"
     private const val URL_SERVICES2 = "https://github.com/ivalushin0/manka/raw/main/net/ai-services.json"
     private const val URL_PROVIDERS = "https://raw.githubusercontent.com/ivalushin0/manka/main/net/ai-providers.json"
