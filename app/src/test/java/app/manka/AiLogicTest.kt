@@ -1,6 +1,7 @@
 package app.manka
 
 import app.manka.ai.AiCatalog
+import app.manka.ai.AiCatalogRepo
 import app.manka.ai.AiLogic
 import app.manka.ai.AiProvider
 import app.manka.ai.AiProviderResult
@@ -31,7 +32,7 @@ class AiLogicTest {
         r.write(byteArrayOf(0x12, 0x34, 0x81.toByte(), 0x80.toByte(), 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00))
         r.write(q, 12, q.size - 12)
         r.write(byteArrayOf(0xC0.toByte(), 0x0C, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04))
-        r.write(byteArrayOf(85, 137, 94, 105))
+        r.write(byteArrayOf(85, 137.toByte(), 94, 105))
         val p = DnsWire.parse(r.toByteArray(), 0x1234)
         assertEquals(0, p.rcode)
         assertEquals(listOf("85.137.94.105"), p.addresses)
