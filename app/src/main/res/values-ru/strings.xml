@@ -533,6 +533,7 @@
     <string name="ai_way_xray_configured">настроен · приложений: %1$d</string>
     <string name="ai_way_configure">Настроить</string>
     <string name="ai_way_hint">Приложения из Xray идут через ваш ключ. Smart DNS применяется к остальным приложениям и не конфликтует с Xray.</string>
+    <string name="ai_conflict_note">Xray-прокси включён для приложений: %1$s. Они идут через ваш ключ Xray, а не через Smart DNS. Чтобы использовать для них Smart DNS, отключите Xray-прокси или уберите их из его списка приложений.</string>
     <string name="ai_on">Вкл</string>
     <string name="ai_off">Выкл</string>
     <string name="ai_services_title">Сервисы</string>

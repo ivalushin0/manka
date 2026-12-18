@@ -94,6 +94,25 @@ fun AiScreen(vm: MainViewModel, nav: NavHostController) {
     val hasResults = selectedServices.any { state.service(it.id) != null }
     val on = prefs.aiEnabled
     val canCheck = status.usable && prefs.enabled && !busy && !checking
+    // Apps intercepted by an active Xray proxy go through the user's key, not Smart DNS: say it
+    // explicitly when such an AI app is in the proxy list, instead of silently losing Smart DNS.
+    val aiPackages = remember {
+        setOf(
+            "com.google.android.apps.bard", "com.google.android.googlequicksearchbox", "com.anthropic.claude",
+            "com.openai.chatgpt", "ai.perplexity.app.android", "com.microsoft.copilot", "ai.x.grok", "com.microsoft.bing",
+        )
+    }
+    val xrayConflictApps = remember(version, prefs.proxy, prefs.proxyApps, prefs.proxyKey) {
+        if (!prefs.proxy || vm.app.applier.proxyServer() == null) emptyList()
+        else {
+            val pm = context.packageManager
+            prefs.proxyApps.intersect(aiPackages).mapNotNull { pkg ->
+                runCatching {
+                    @Suppress("DEPRECATION") pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
+                }.getOrNull()
+            }.sorted()
+        }
+    }
 
     var reportOpen by remember { mutableStateOf(false) }
     var pickerService by remember { mutableStateOf<String?>(null) }
@@ -230,6 +249,9 @@ fun AiScreen(vm: MainViewModel, nav: NavHostController) {
                     }
                 }
                 Hint(stringResource(R.string.ai_way_hint))
+                if (xrayConflictApps.isNotEmpty()) {
+                    Hint(stringResource(R.string.ai_conflict_note, xrayConflictApps.joinToString(", ")), color = StatusColors.warn)
+                }
             }
 
             // ---------------- services: one row per AI service, provider chip opens the picker

@@ -533,6 +533,7 @@
     <string name="ai_way_xray_configured">configured · apps: %1$d</string>
     <string name="ai_way_configure">Configure</string>
     <string name="ai_way_hint">Apps selected in Xray go through your key. Smart DNS applies to the remaining apps and does not conflict with Xray.</string>
+    <string name="ai_conflict_note">Xray proxy is on for: %1$s. These apps go through your Xray key, not Smart DNS. To use Smart DNS for them, turn off the Xray proxy or remove them from its app list.</string>
     <string name="ai_on">On</string>
     <string name="ai_off">Off</string>
     <string name="ai_services_title">Services</string>

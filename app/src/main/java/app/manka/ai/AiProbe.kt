@@ -275,7 +275,9 @@ object AiProbe {
                     })
                 }
                 "title" -> {
-                    val body = readUntil(input, 160 * 1024) { it.contains("</title>", ignoreCase = true) }
+                    // Gemini/Grok are large SPAs: the <title> sits around 0.84 MB into the page (after the
+                    // inline scripts), so a small cap misclassified working DNS providers as "no title".
+                    val body = readUntil(input, 2 * 1024 * 1024) { it.contains("</title>", ignoreCase = true) }
                     val title = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
                         .find(body)?.groupValues?.getOrNull(1)?.let(::cleanTitle).orEmpty()
                     val ok = code == 200 && (expect.isBlank() || title.contains(expect, ignoreCase = true))
