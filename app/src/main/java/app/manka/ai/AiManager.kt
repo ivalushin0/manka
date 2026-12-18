@@ -25,6 +25,13 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class AiManager(private val context: Context, private val prefs: Prefs) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    // UI observes these explicit flows instead of re-reading SharedPreferences through a timing-
+    // dependent remember(version): the fresh report must appear immediately when check() finishes,
+    // and clearing a pin must relabel its chip without restarting the app.
+    private val _state = MutableStateFlow(readState())
+    val state: StateFlow<AiState> = _state
+    private val _revision = MutableStateFlow(0)
+    val revision: StateFlow<Int> = _revision
     private val _catalog = MutableStateFlow(AiCatalogRepo.load(context, prefs))
     val catalog: StateFlow<AiCatalog> = _catalog
     private val _checking = MutableStateFlow(false)
@@ -38,10 +45,18 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
 
     private fun saveState(state: AiState) {
         prefs.aiState = json.encodeToString(AiState.serializer(), state)
+        _state.value = state
+        touch()
+    }
+
+    /** Signals a change of AI preferences that lives outside [AiState] (enabled, selection, auto-check). */
+    fun touch() {
+        _revision.value = _revision.value + 1
     }
 
     fun reloadCatalog() {
         _catalog.value = AiCatalogRepo.load(context, prefs)
+        touch()
     }
 
     suspend fun refreshCatalog(force: Boolean = false): Boolean {
@@ -88,17 +103,20 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
 
     fun selectService(serviceId: String, on: Boolean) {
         prefs.aiServices = if (on) prefs.aiServices + serviceId else prefs.aiServices - serviceId
+        touch()
     }
 
     fun setOverride(serviceId: String, providerId: String?) {
         val map = overrides().toMutableMap()
         if (providerId == null) map.remove(serviceId) else map[serviceId] = providerId
         prefs.aiOverrides = AiLogic.formatOverrides(map)
+        touch()
     }
 
     fun setCustomProvider(name: String, doh: String) {
         prefs.aiCustomName = name.trim()
         prefs.aiCustomDoh = doh.trim()
+        touch()
     }
 
     fun clearCustomProvider() {
@@ -110,6 +128,7 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
             map.entries.removeAll { it.value == AiLogic.CUSTOM_ID }
             prefs.aiOverrides = AiLogic.formatOverrides(map)
         }
+        touch()
     }
 
     private fun baseline(domain: String, cache: ConcurrentHashMap<String, List<String>>): List<String>? {

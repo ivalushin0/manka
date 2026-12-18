@@ -273,6 +273,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun aiToggle(on: Boolean) {
         if (!on) {
             prefs.aiEnabled = false
+            app.ai.touch()
             AiCheckWorker.schedule(app, prefs)
             apply()
             return
@@ -286,6 +287,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         prefs.aiEnabled = true
+        app.ai.touch()
         AiCheckWorker.schedule(app, prefs)
         aiCheck()
     }
@@ -316,6 +318,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun aiSelectAll(ids: Set<String>) {
         prefs.aiServices = ids
+        app.ai.touch()
         if (prefs.aiEnabled) aiCheck()
     }
 
@@ -336,6 +339,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun aiSetAutoCheck(on: Boolean) {
         prefs.aiAutoCheck = on
+        app.ai.touch()
         AiCheckWorker.schedule(app, prefs)
         if (on && prefs.aiEnabled) aiCheck()
     }

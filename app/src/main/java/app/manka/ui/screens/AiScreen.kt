@@ -85,10 +85,11 @@ fun AiScreen(vm: MainViewModel, nav: NavHostController) {
     val progress by vm.ai.progress.collectAsState()
     val catalog by vm.ai.catalog.collectAsState()
 
-    val state = remember(version) { vm.ai.readState() }
-    val selected = remember(version, catalog) { vm.ai.selected(catalog) }
-    val providers = remember(version, catalog) { vm.ai.providers(catalog) }
-    val overrides = remember(version) { vm.ai.overrides() }
+    val revision by vm.ai.revision.collectAsState()
+    val state by vm.ai.state.collectAsState()
+    val selected = remember(revision, catalog) { vm.ai.selected(catalog) }
+    val providers = remember(revision, catalog) { vm.ai.providers(catalog) }
+    val overrides = remember(revision) { vm.ai.overrides() }
     val selectedServices = catalog.services.filter { it.id in selected }
     val workingCount = selectedServices.count { vm.ai.chosenFor(it.id, state) != null }
     val hasResults = selectedServices.any { state.service(it.id) != null }
@@ -385,7 +386,7 @@ fun AiScreen(vm: MainViewModel, nav: NavHostController) {
     }
 
     if (reportOpen) {
-        val report = remember(version, catalog) { buildReport(state, selectedServices, providers, prefs, vm.ai, context) }
+        val report = remember(revision, catalog, state) { buildReport(state, selectedServices, providers, prefs, vm.ai, context) }
         AlertDialog(
             onDismissRequest = { reportOpen = false },
             title = { Text(stringResource(R.string.ai_report_title)) },
