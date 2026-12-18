@@ -169,6 +169,43 @@ class Prefs(context: Context) {
         get() = str("proxy_domains", NetLists.current(this).geminiDomains.joinToString("\n"))
         set(v) = sp.edit { putString("proxy_domains", v) }
 
+    // ---- AI Smart DNS (see app.manka.ai): separate from the Xray proxy above
+    /** Smart DNS for chosen AI services is on. */
+    var aiEnabled: Boolean
+        get() = sp.getBoolean("ai_enabled", false)
+        set(v) = sp.edit { putBoolean("ai_enabled", v) }
+    /** Service ids selected for Smart DNS; the defaults match the built-in catalog. */
+    var aiServices: Set<String>
+        get() = sp.getStringSet("ai_services", null) ?: setOf("chatgpt", "gemini", "claude")
+        set(v) = sp.edit { putStringSet("ai_services", v) }
+    /** Manual provider pins: "service=provider\n..."; a missing service is chosen automatically. */
+    var aiOverrides: String
+        get() = str("ai_overrides", "")
+        set(v) = sp.edit { putString("ai_overrides", v) }
+    var aiAutoCheck: Boolean
+        get() = sp.getBoolean("ai_auto_check", true)
+        set(v) = sp.edit { putBoolean("ai_auto_check", v) }
+    /** Last check result as JSON (not backed up: measured on this device/network). */
+    var aiState: String
+        get() = str("ai_state", "")
+        set(v) = sp.edit { putString("ai_state", v) }
+    var aiCustomName: String
+        get() = str("ai_custom_name", "")
+        set(v) = sp.edit { putString("ai_custom_name", v) }
+    var aiCustomDoh: String
+        get() = str("ai_custom_doh", "")
+        set(v) = sp.edit { putString("ai_custom_doh", v) }
+    /** Cached remote catalog texts and the time of the last catalog refresh. */
+    var aiCatalogServices: String
+        get() = str("ai_catalog_services", "")
+        set(v) = sp.edit { putString("ai_catalog_services", v) }
+    var aiCatalogProviders: String
+        get() = str("ai_catalog_providers", "")
+        set(v) = sp.edit { putString("ai_catalog_providers", v) }
+    var aiCatalogTime: Long
+        get() = sp.getLong("ai_catalog_time", 0)
+        set(v) = sp.edit { putLong("ai_catalog_time", v) }
+
     // ---- NetLists (addresses that change with the blocks)
     var netLists: String
         get() = str("net_lists", "")
@@ -368,6 +405,7 @@ class Prefs(context: Context) {
     private fun backedUp(key: String) = !key.startsWith("kit_") && key !in setOf(
         "bundled_kits", "update_check", "module_update_pending", "store_check_time", "service_status", "service_status_time",
         "last_check_time", "last_check_rate", "dns_v2", "proxy_key", "kits_compacted", "net_lists", "net_lists_time", "service_failed", "last_check_failed", "proxy_country",
+        "ai_state", "ai_catalog_services", "ai_catalog_providers", "ai_catalog_time",
     )
 
     private fun newSecret(): String {

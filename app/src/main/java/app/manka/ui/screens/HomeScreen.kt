@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -206,6 +208,49 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
             }
 
             if (prefs.enabled && status.usable) ServiceStatusCard(vm, nav, prefsVersion)
+
+            // ---- AI services: a visible entry to the separate Smart DNS tab
+            val aiState = remember(prefsVersion) { vm.ai.readState() }
+            val aiSelected = remember(prefsVersion) { vm.ai.selected() }
+            val aiWorking = remember(prefsVersion, aiState) { aiSelected.count { vm.ai.chosenFor(it, aiState) != null } }
+            val aiOn = prefs.aiEnabled
+            val aiSub = when {
+                !aiOn -> stringResource(R.string.ai_home_off)
+                aiState.checkedAt <= 0 || aiSelected.isEmpty() -> stringResource(R.string.ai_home_check)
+                else -> stringResource(R.string.ai_home_on, aiWorking, aiSelected.size)
+            }
+            val aiPillColor = when {
+                !aiOn -> MaterialTheme.colorScheme.onSurfaceVariant
+                aiState.checkedAt <= 0 || aiSelected.isEmpty() -> StatusColors.warn
+                aiWorking == aiSelected.size -> StatusColors.ok
+                aiWorking > 0 -> StatusColors.warn
+                else -> StatusColors.bad
+            }
+            Surface(
+                onClick = { nav.switchTab("ai") },
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(21.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(
+                            stringResource(R.string.ai_home_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Hint(aiSub)
+                    }
+                    StatusPill(stringResource(if (aiOn) R.string.ai_on else R.string.ai_off), aiPillColor)
+                }
+            }
 
             // ---- telegram
             SectionCard {

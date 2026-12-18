@@ -87,6 +87,7 @@ fun ProxyScreen(vm: MainViewModel, nav: NavController) {
                     onChange = { prefs.proxy = it; check = null; vm.apply() },
                 )
                 Hint(stringResource(R.string.proxy_hint))
+                Hint(stringResource(R.string.proxy_separation_hint))
             }
 
             SectionCard(title = stringResource(R.string.proxy_server)) {
@@ -162,6 +163,13 @@ fun ProxyScreen(vm: MainViewModel, nav: NavController) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedButton(onClick = { nav.navigate("proxy_apps") }) { Text(stringResource(R.string.proxy_apps_choose)) }
+            }
+
+            SectionCard(title = stringResource(R.string.proxy_ai_card_title)) {
+                Hint(stringResource(R.string.proxy_ai_card_text))
+                OutlinedButton(onClick = { nav.navigate("ai") { launchSingleTop = true } }) {
+                    Text(stringResource(R.string.proxy_ai_card_open))
+                }
             }
 
             SectionCard(title = stringResource(R.string.proxy_check)) {

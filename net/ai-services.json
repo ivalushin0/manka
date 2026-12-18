@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "services": [
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "vendor": "OpenAI",
+      "default": true,
+      "domains": [
+        "chatgpt.com", "www.chatgpt.com", "ab.chatgpt.com", "ws.chatgpt.com", "realtime.chatgpt.com",
+        "codex-cloud-backend.chatgpt.com", "api.openai.com", "auth.openai.com", "auth0.openai.com",
+        "chat.openai.com", "platform.openai.com", "oaistatic.com", "cdn.oaistatic.com",
+        "persistent.oaistatic.com", "oaiusercontent.com", "files.oaiusercontent.com"
+      ],
+      "probeDomains": ["chatgpt.com", "api.openai.com", "cdn.oaistatic.com"],
+      "probeHost": "chatgpt.com",
+      "probePath": "/cdn-cgi/trace",
+      "probeMode": "trace",
+      "expect": ""
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "vendor": "Google AI",
+      "default": true,
+      "domains": [
+        "gemini.google.com", "bard.google.com", "robinfrontend-pa.googleapis.com", "signaler-pa.googleapis.com",
+        "subscriptionsfirstparty-pa.googleapis.com", "proactivebackend-pa.googleapis.com", "jnn-pa.googleapis.com",
+        "geller-pa.googleapis.com", "generativelanguage.googleapis.com", "alkalimakersuite-pa.clients6.google.com",
+        "alkalimakersuitepa.clients6.google.com", "aistudio.google.com", "aisandbox-pa.googleapis.com",
+        "aitestkitchen.withgoogle.com", "notebooklm-pa.googleapis.com", "notebooklm.google.com", "labs.google",
+        "cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com", "aicode.googleapis.com",
+        "businessaicode.googleapis.com", "antigravity.google", "flow.google.com"
+      ],
+      "probeDomains": ["gemini.google.com", "robinfrontend-pa.googleapis.com", "generativelanguage.googleapis.com"],
+      "probeHost": "gemini.google.com",
+      "probePath": "/",
+      "probeMode": "title",
+      "expect": "Google Gemini"
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "vendor": "Anthropic",
+      "default": true,
+      "domains": [
+        "claude.ai", "claude.com", "anthropic.com", "api.anthropic.com", "console.anthropic.com", "claudeusercontent.com"
+      ],
+      "probeDomains": ["claude.ai", "api.anthropic.com"],
+      "probeHost": "claude.ai",
+      "probePath": "/cdn-cgi/trace",
+      "probeMode": "trace",
+      "expect": ""
+    },
+    {
+      "id": "grok",
+      "name": "Grok",
+      "vendor": "xAI",
+      "default": false,
+      "domains": [
+        "grok.com", "www.grok.com", "accounts.x.ai", "assets.grok.com", "auth.grok.com", "grokusercontent.com",
+        "x.ai", "api.x.ai", "grok-v2.x.ai", "grok-v3.x.ai"
+      ],
+      "probeDomains": ["grok.com", "accounts.x.ai"],
+      "probeHost": "grok.com",
+      "probePath": "/",
+      "probeMode": "title",
+      "expect": "Grok"
+    },
+    {
+      "id": "copilot",
+      "name": "Microsoft Copilot",
+      "vendor": "Microsoft",
+      "default": false,
+      "domains": [
+        "copilot.microsoft.com", "copilot.com", "sydney.bing.com", "edgeservices.bing.com"
+      ],
+      "probeDomains": ["copilot.microsoft.com", "sydney.bing.com"],
+      "probeHost": "copilot.microsoft.com",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "vendor": "Perplexity",
+      "default": false,
+      "domains": [
+        "perplexity.ai", "www.perplexity.ai", "api.perplexity.ai", "pplx.ai"
+      ],
+      "probeDomains": ["www.perplexity.ai", "api.perplexity.ai"],
+      "probeHost": "www.perplexity.ai",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "vendor": "Anysphere",
+      "default": false,
+      "domains": [
+        "cursor.com", "www.cursor.com", "cursor.sh", "api2.cursor.sh", "api3.cursor.sh",
+        "agent.api5.cursor.sh", "agentn.api5.cursor.sh", "prod.authentication.cursor.sh"
+      ],
+      "probeDomains": ["cursor.com", "api2.cursor.sh"],
+      "probeHost": "cursor.com",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "github_copilot",
+      "name": "GitHub Copilot",
+      "vendor": "GitHub",
+      "default": false,
+      "domains": [
+        "githubcopilot.com", "api.githubcopilot.com", "copilot-proxy.githubusercontent.com"
+      ],
+      "probeDomains": ["githubcopilot.com", "api.githubcopilot.com"],
+      "probeHost": "githubcopilot.com",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "adobe_firefly",
+      "name": "Adobe Firefly",
+      "vendor": "Adobe",
+      "default": false,
+      "domains": ["firefly.adobe.com", "adobe.io"],
+      "probeDomains": ["firefly.adobe.com"],
+      "probeHost": "firefly.adobe.com",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "midjourney",
+      "name": "Midjourney",
+      "vendor": "Midjourney",
+      "default": false,
+      "domains": [
+        "midjourney.com", "www.midjourney.com", "api.midjourney.com", "cdn.midjourney.com"
+      ],
+      "probeDomains": ["www.midjourney.com", "api.midjourney.com"],
+      "probeHost": "www.midjourney.com",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "suno",
+      "name": "Suno",
+      "vendor": "Suno",
+      "default": false,
+      "domains": [
+        "suno.com", "www.suno.com", "suno.ai", "app.suno.ai", "studio-api.suno.ai", "cdn1.suno.ai"
+      ],
+      "probeDomains": ["suno.com", "studio-api.suno.ai"],
+      "probeHost": "suno.com",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "elevenlabs",
+      "name": "ElevenLabs",
+      "vendor": "ElevenLabs",
+      "default": false,
+      "domains": ["elevenlabs.io", "www.elevenlabs.io", "api.elevenlabs.io"],
+      "probeDomains": ["elevenlabs.io", "api.elevenlabs.io"],
+      "probeHost": "elevenlabs.io",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "notion",
+      "name": "Notion AI",
+      "vendor": "Notion",
+      "default": false,
+      "domains": ["notion.so", "www.notion.so", "notion.com", "notion.ai", "api.notion.com"],
+      "probeDomains": ["www.notion.so", "api.notion.com"],
+      "probeHost": "www.notion.so",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    }
+  ]
+}

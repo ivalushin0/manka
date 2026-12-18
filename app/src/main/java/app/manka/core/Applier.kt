@@ -3,6 +3,7 @@ package app.manka.core
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import app.manka.ai.AiProbe
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -12,6 +13,8 @@ class Applier(
     private val context: Context,
     private val prefs: Prefs,
     private val presets: PresetRepository,
+    /** Per-domain upstream rules of the AI Smart DNS (empty when it is off). */
+    private val aiRules: () -> String = { "" },
 ) {
     data class EngineConfig(val args: List<String>, val tcpPorts: String, val udpPorts: String)
 
@@ -121,6 +124,10 @@ class Applier(
         kv("PROXY", if (proxyUids.isNotEmpty()) 1 else 0)
         kv("PROXY_UIDS", "\"" + proxyUids.joinToString(" ") + "\"")
         kv("PROXY_PORT", ProxyConfig.PORT)
+        // AI Smart DNS: a second dnsproxy; system :53 is redirected to it only while it is running.
+        val aiOn = prefs.aiEnabled && aiRules().isNotBlank()
+        kv("AI_DNS", if (aiOn) 1 else 0)
+        kv("AI_DNS_PORT", AiProbe.AI_RESOLVER_PORT)
     }
 
     /** The proxy server if the proxy is on and its key is valid. */
@@ -204,6 +211,9 @@ class Applier(
         }
         if (proxy != null) files[PROXY_CONFIG] = proxy
         val proxyScript = if (proxy != null) "chmod 0600 $PROXY_CONFIG" else "rm -f $PROXY_CONFIG"
+        // AI Smart DNS rules: the module reads them only with AI_DNS=1 and a non-empty file
+        val rules = if (prefs.aiEnabled) aiRules().trim() else ""
+        files["${Paths.DATA}/ai/upstreams.txt"] = tmp("ai-upstreams.txt", if (rules.isEmpty()) "" else rules + "\n")
         // hostlists of deleted services would make nfqws refuse to start, so they are removed — but
         // only after the new files landed, otherwise a failed transfer leaves the profiles pointing
         // at missing lists. An empty keep-list removes all svc-*.txt.

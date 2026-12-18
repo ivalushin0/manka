@@ -46,6 +46,7 @@ supervise() {
 			log "$_name keeps crashing, giving up"
 			# the proxied apps would be left without network
 			[ "$_name" = proxy ] && remove_proxy_rules
+			[ "$_name" = aidns ] && ai_dns_fallback
 			echo "$_rc" > "$RUN/$_name.failed"
 			break
 		fi

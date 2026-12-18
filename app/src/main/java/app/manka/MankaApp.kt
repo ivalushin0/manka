@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import app.manka.ai.AiManager
 import app.manka.autoselect.AutoHistory
 import app.manka.autoselect.AutoSelector
 import app.manka.core.Applier
@@ -11,6 +12,7 @@ import app.manka.core.PresetRepository
 import app.manka.core.Prefs
 import app.manka.core.StatusNotifier
 import app.manka.store.StoreRepository
+import app.manka.work.AiCheckWorker
 import app.manka.work.HealthWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,8 @@ class MankaApp : Application() {
         private set
     lateinit var autoSelector: AutoSelector
         private set
+    lateinit var ai: AiManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -37,11 +41,13 @@ class MankaApp : Application() {
         System.setProperty("http.keepAlive", "false")
         prefs = Prefs(this)
         presets = PresetRepository(this, prefs)
-        applier = Applier(this, prefs, presets)
+        ai = AiManager(this, prefs)
+        applier = Applier(this, prefs, presets) { ai.rules() }
         store = StoreRepository(this, prefs, presets)
         autoSelector = AutoSelector(this, prefs, presets, applier, AutoHistory(this))
         createChannels()
         HealthWorker.schedule(this, prefs)
+        AiCheckWorker.schedule(this, prefs)
     }
 
     private fun createChannels() {

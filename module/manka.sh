@@ -46,6 +46,9 @@ DNS_MODE=
 DNS_SERVER=
 DNS_DOH=
 DNS_PORT=10853
+# Smart DNS for AI services: a second dnsproxy with per-domain upstreams (lib/aidns.sh)
+AI_DNS=0
+AI_DNS_PORT=10854
 # never bypassed: root daemons (TG WS Proxy, dnsproxy, ciadpi) need no bypass and a strategy only
 # disturbs them; 1073 is the network stack, whose disturbed connectivity check leaves Wi-Fi
 # "without internet" and the phone on mobile data
@@ -152,6 +155,7 @@ cmd_net_apply() {
 	setup_meta_soon
 	tgws_restart
 	restart_proxy
+	restart_ai_dns
 }
 
 cmd_stop() {
@@ -217,13 +221,18 @@ cmd_status() {
 	is_running dns && _dr=1
 	echo "dns_mode=$DNS_MODE"
 	echo "dns_running=$_dr"
+	_air=0
+	is_running aidns && _air=1
+	echo "ai_dns=$AI_DNS"
+	echo "ai_dns_running=$_air"
+	echo "ai_dns_port=$AI_DNS_PORT"
 	echo "hotspot=$HOTSPOT"
 	echo "meta_ip=$(cat "$RUN/meta_ip" 2>/dev/null)"
 	[ -f "$RUN/testing" ] && echo testing=1
 	# CPU share (x100, since the process started) and memory of every daemon
 	_hz=$(getconf CLK_TCK 2>/dev/null || echo 100)
 	_up=$(cut -d. -f1 /proc/uptime)
-	for _n in zapret zapret2 byedpi byedpi6 tgws dns netwatch proxy; do
+	for _n in zapret zapret2 byedpi byedpi6 tgws dns aidns netwatch proxy; do
 		_p=$(pid_of $_n)
 		[ -n "$_p" ] && [ -r "/proc/$_p/stat" ] || continue
 		_cs=$(sed 's/^.*) //' "/proc/$_p/stat" | awk -v hz="$_hz" -v up="$_up" '{ el = up * hz - $20; if (el < 1) el = 1; printf "%d", ($12 + $13) * 10000 / el }')

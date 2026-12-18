@@ -81,6 +81,13 @@ start_dnsproxy() {
 	_lis=127.0.0.1
 	[ "$HOTSPOT" = 1 ] && _lis=0.0.0.0
 	_fb="https://1.1.1.1/dns-query https://94.140.14.14/dns-query"
+	# With Smart DNS on, the ordinary resolver must also run when the user chose system/plain DNS:
+	# Xray and TG WS Proxy resolve through it, and it must stay free of AI rules.
+	_doh="$DNS_DOH"
+	if [ -z "$_doh" ] && [ "$AI_DNS" = 1 ]; then
+		_doh="https://8.8.8.8/dns-query https://1.1.1.1/dns-query"
+	fi
+	[ -n "$_doh" ] || return 1
 	# no big hosts files: Android applies its own before a query leaves the phone, and ad-block hosts
 	# files (hundreds of thousands of lines) cost dnsproxy ~250 MB and seconds of CPU at every start.
 	# The only hosts file is a tiny generated one pinning Instagram's own names to a verified edge
@@ -94,12 +101,12 @@ start_dnsproxy() {
 		_igargs="--hosts-file-enabled=false"
 	fi
 	# the fallback list is part of the signature: a module update with new fallbacks restarts dnsproxy
-	_conf="$_lis $DNS_PORT $DNS_DOH fb3 $_igen"
+	_conf="$_lis $DNS_PORT $(printf '%s' "$_doh" | md5sum | cut -d' ' -f1) fb3 $_igen"
 	if is_running dns && [ "$(cat "$RUN/dns.conf" 2>/dev/null)" = "$_conf" ]; then
 		return 0
 	fi
 	set --
-	for _u in $DNS_DOH; do set -- "$@" -u "$_u"; done
+	for _u in $_doh; do set -- "$@" -u "$_u"; done
 	for _u in $_fb; do set -- "$@" -f "$_u"; done
 	[ $# -gt 0 ] || return 1
 	# Go reads CA certificates from here (the APEX copy is the up-to-date one on Android 14+)
@@ -125,8 +132,22 @@ start_dnsproxy() {
 setup_dns() {
 	remove_dns
 	_to=
-	if [ "$DNS_MODE" = doh ] && start_dnsproxy; then
-		_to=local
+	_local_port=$DNS_PORT
+	if [ "$DNS_MODE" = doh ] || [ "$AI_DNS" = 1 ]; then
+		if start_dnsproxy; then
+			_to=local
+		else
+			stop_ai_dns
+		fi
+	fi
+	if [ "$_to" = local ]; then
+		# Smart DNS: the system resolver goes to the AI instance only while its port is really open;
+		# otherwise stay on the ordinary resolver (the internet keeps working, AI is just off).
+		if [ "$AI_DNS" = 1 ]; then
+			start_ai_dns && _local_port=$AI_DNS_PORT
+		else
+			stop_ai_dns
+		fi
 	else
 		[ "$DNS_MODE" = doh ] || stop_dns
 		[ "$DNS_MODE" = system ] || case "$DNS_SERVER" in *.*.*.*) _to=$DNS_SERVER ;; esac
@@ -143,8 +164,8 @@ setup_dns() {
 	# dnsproxy's own fallbacks are DoH (port 443), which this chain does not touch.
 	ipt -t nat -A MANKA_DNS -m owner --uid-owner "${TGWS_UID:-2000}" -j RETURN
 	if [ "$_to" = local ]; then
-		ipt -t nat -A MANKA_DNS -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
-		ipt -t nat -A MANKA_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
+		ipt -t nat -A MANKA_DNS -p udp --dport 53 -j REDIRECT --to-ports "$_local_port"
+		ipt -t nat -A MANKA_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$_local_port"
 		# DoT to the network's resolver is refused, the system then asks port 53 (redirected above)
 		if [ $_dot = 1 ] && chain_init ipt filter MANKA_DNSF OUTPUT; then
 			ipt -t filter -A MANKA_DNSF -p tcp --dport 853 -j REJECT --reject-with tcp-reset
@@ -167,8 +188,8 @@ setup_dns() {
 		# without addrtype, DNS sent to the phone's own resolver address is redirected too, which is fine
 		ipt -t nat -A MANKA_DNSP -m addrtype --dst-type LOCAL -j RETURN 2>/dev/null
 		if [ "$_to" = local ]; then
-			ipt -t nat -A MANKA_DNSP -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
-			ipt -t nat -A MANKA_DNSP -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
+			ipt -t nat -A MANKA_DNSP -p udp --dport 53 -j REDIRECT --to-ports "$_local_port"
+			ipt -t nat -A MANKA_DNSP -p tcp --dport 53 -j REDIRECT --to-ports "$_local_port"
 		else
 			ipt -t nat -A MANKA_DNSP -d "$_to" -j RETURN
 			ipt -t nat -A MANKA_DNSP -p udp --dport 53 -j DNAT --to-destination "$_to:53"
@@ -193,6 +214,7 @@ remove_dns() {
 
 stop_dns() {
 	remove_dns
+	stop_ai_dns
 	stop_daemon dns
 	rm -f "$RUN/dns.conf" "$RUN/dns.failed"
 }

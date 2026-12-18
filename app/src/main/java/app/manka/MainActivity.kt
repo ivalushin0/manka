@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -69,6 +70,7 @@ import androidx.navigation.navArgument
 import app.manka.core.Engine
 import app.manka.ui.LocalBottomContentPadding
 import app.manka.ui.MainViewModel
+import app.manka.ui.screens.AiScreen
 import app.manka.ui.screens.AppsScreen
 import app.manka.ui.screens.AutoSelectScreen
 import app.manka.ui.screens.DoctorScreen
@@ -121,6 +123,7 @@ private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 
 private val tabs = listOf(
     Tab("home", R.string.tab_home, Icons.Filled.Home),
+    Tab("ai", R.string.tab_ai, Icons.Filled.AutoAwesome),
     Tab("auto", R.string.tab_auto, Icons.Filled.AutoFixHigh),
     Tab("services", R.string.tab_services, Icons.Filled.Apps),
     Tab("settings", R.string.tab_settings, Icons.Filled.Settings),
@@ -155,6 +158,7 @@ private fun MankaNav(vm: MainViewModel) {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     composable("home") { HomeScreen(vm, nav) }
+                    composable("ai") { AiScreen(vm, nav) }
                     composable("auto") { AutoSelectScreen(vm, nav) }
                     composable("services") { ServicesScreen(vm, nav) }
                     composable("store") { StoreScreen(vm) { nav.popBackStack() } }

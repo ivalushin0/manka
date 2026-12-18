@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "providers": [
+    {
+      "id": "geohide_us",
+      "name": "GeoHide US",
+      "doh": "https://us.geohide.ru/dns-query"
+    },
+    {
+      "id": "dagami",
+      "name": "Dagami",
+      "doh": "https://dns.dagami.ru/dns-query"
+    },
+    {
+      "id": "geodema",
+      "name": "GeoDema",
+      "doh": "https://dns.geodema.love/dns-query"
+    },
+    {
+      "id": "wlrus",
+      "name": "WLRus",
+      "doh": "https://dns.wlrus.cfd/dns-query"
+    },
+    {
+      "id": "tamaev",
+      "name": "Tamaev DNS",
+      "doh": "https://tamaev-gifts.xyz/dns-query"
+    },
+    {
+      "id": "pereval",
+      "name": "Pereval",
+      "doh": "https://free.pereval.top/dns-query"
+    },
+    {
+      "id": "zapret",
+      "name": "Zapret DNS",
+      "doh": "https://dns.zapret.moe/dns-query"
+    },
+    {
+      "id": "bezmezhau",
+      "name": "Bezmezhau",
+      "doh": "https://dns.bezmezhau.com/dns-query"
+    },
+    {
+      "id": "magicdns",
+      "name": "MagicDNS",
+      "doh": "https://dns.magicdns.ru/dns-query"
+    },
+    {
+      "id": "geohide_eu",
+      "name": "GeoHide EU",
+      "doh": "https://eu.geohide.ru/dns-query"
+    }
+  ]
+}

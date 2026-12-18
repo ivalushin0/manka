@@ -18,6 +18,7 @@ import app.manka.core.Service
 import app.manka.core.Services
 import app.manka.core.StatusNotifier
 import app.manka.core.Updater
+import app.manka.work.AiCheckWorker
 import app.manka.work.HealthWorker
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val presets get() = app.presets
     val store get() = app.store
     val autoSelector get() = app.autoSelector
+    val ai get() = app.ai
 
     private val _status = MutableStateFlow(ModuleStatus())
     val status: StateFlow<ModuleStatus> = _status
@@ -190,6 +192,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setEnabled(on: Boolean) {
         prefs.enabled = on
+        AiCheckWorker.schedule(app, prefs)
         apply()
     }
 
@@ -258,8 +261,95 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         Backup.import(app, prefs, presets, text)
         HealthWorker.schedule(app, prefs)
+        app.ai.reloadCatalog()
+        AiCheckWorker.schedule(app, prefs)
         if (prefs.enabled || prefs.tgws) app.applier.apply()
         say(R.string.backup_restored)
+    }
+
+    // ---- AI Smart DNS (separate from the Xray proxy; see app.manka.ai)
+
+    /** Enables/disables Smart DNS; enabling probes providers first. */
+    fun aiToggle(on: Boolean) {
+        if (!on) {
+            prefs.aiEnabled = false
+            AiCheckWorker.schedule(app, prefs)
+            apply()
+            return
+        }
+        if (!prefs.enabled) {
+            say(R.string.ai_hero_need_bypass)
+            return
+        }
+        if (app.ai.selected().isEmpty()) {
+            say(R.string.ai_error_no_services)
+            return
+        }
+        prefs.aiEnabled = true
+        AiCheckWorker.schedule(app, prefs)
+        aiCheck()
+    }
+
+    /** Probes all providers for the selected services and applies the new rules. */
+    fun aiCheck() {
+        if (!prefs.enabled) {
+            say(R.string.ai_hero_need_bypass)
+            return
+        }
+        if (app.ai.checking.value) return
+        app.appScope.launch {
+            try {
+                app.ai.check()
+                app.applier.apply()
+                _status.value = Module.status()
+                StatusNotifier.update(app, _status.value)
+            } catch (e: Exception) {
+                say(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun aiSelectService(serviceId: String, on: Boolean) {
+        app.ai.selectService(serviceId, on)
+        if (prefs.aiEnabled) aiCheck()
+    }
+
+    fun aiSelectAll(ids: Set<String>) {
+        prefs.aiServices = ids
+        if (prefs.aiEnabled) aiCheck()
+    }
+
+    fun aiSetOverride(serviceId: String, providerId: String?) {
+        app.ai.setOverride(serviceId, providerId)
+        if (prefs.aiEnabled) aiCheck()
+    }
+
+    fun aiSaveCustomProvider(name: String, doh: String) {
+        app.ai.setCustomProvider(name, doh)
+        if (prefs.aiEnabled) aiCheck()
+    }
+
+    fun aiClearCustomProvider() {
+        app.ai.clearCustomProvider()
+        if (prefs.aiEnabled) aiCheck()
+    }
+
+    fun aiSetAutoCheck(on: Boolean) {
+        prefs.aiAutoCheck = on
+        AiCheckWorker.schedule(app, prefs)
+        if (on && prefs.aiEnabled) aiCheck()
+    }
+
+    fun aiRefreshCatalog() {
+        app.appScope.launch {
+            try {
+                val changed = app.ai.refreshCatalog(true)
+                if (prefs.aiEnabled && changed) aiCheck() else if (changed) apply()
+                say(R.string.ai_catalog_updated)
+            } catch (e: Exception) {
+                say(e.message ?: e.javaClass.simpleName)
+            }
+        }
     }
 
     /** Own strategy of a service in a profile: preset id, Services.OFF, or null = the main strategy. */
