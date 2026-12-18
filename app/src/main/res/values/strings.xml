@@ -513,7 +513,7 @@
     <string name="ai_hero_on_title">AI via Smart DNS</string>
     <string name="ai_hero_on_sub">Works %1$d of %2$d · checked %3$s</string>
     <string name="ai_hero_off_title">AI access without a key</string>
-    <string name="ai_hero_off_sub">Choose services — Manka will pick a working DNS. No Xray key needed.</string>
+    <string name="ai_hero_off_sub">Choose services — Manka will pick a working DNS.</string>
     <string name="ai_hero_never">not checked yet</string>
     <string name="ai_hero_need_bypass">Turn on the bypass on the Home screen first: Smart DNS uses the Manka DNS module.</string>
     <string name="ai_check">Check</string>
@@ -546,7 +546,7 @@
     <string name="ai_status_progress">checking…</string>
     <string name="ai_status_no_key">select services to check</string>
     <string name="ai_auto_chip">Auto</string>
-    <string name="ai_select_all">Select all</string>
+    <string name="ai_select_all">All</string>
     <string name="ai_select_defaults">Recommended</string>
     <string name="ai_clear">Clear</string>
     <string name="ai_auto_check">Check automatically</string>

@@ -16,6 +16,36 @@ object AiLogic {
 
     fun validDoh(url: String): Boolean = DOH.matches(url.trim()) && url.trim().length <= 300
 
+    private fun validIpv4(ip: String): Boolean {
+        val parts = ip.trim().split('.')
+        if (parts.size != 4) return false
+        return parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && (p.toIntOrNull() ?: 256) in 0..255 }
+    }
+
+    /** Plain UDP upstream: IPv4 or IPv4:port (port 13-65535). */
+    fun validUdp(value: String): Boolean {
+        val v = value.trim()
+        if (v.isEmpty() || v.length > 21) return false
+        val parts = v.split(':')
+        if (parts.size > 2 || !validIpv4(parts[0])) return false
+        if (parts.size == 2) {
+            val p = parts[1].toIntOrNull() ?: return false
+            if (p !in 1..65535) return false
+        }
+        return true
+    }
+
+    /** Endpoint string for dnsproxy: DoH URL or plain UDP address. */
+    fun endpoint(p: AiProvider): String? = when {
+        validDoh(p.doh) -> p.doh.trim()
+        validUdp(p.udp) -> p.udp.trim()
+        else -> null
+    }
+
+    /** Resolver IP to exempt from our own :53 redirect when [endpoint] is plain UDP. */
+    fun plainResolverIp(p: AiProvider): String? =
+        if (validDoh(p.doh)) null else if (validUdp(p.udp)) p.udp.trim().substringBefore(':') else null
+
     /** Normalizes services from a JSON catalog; rejects malformed entries instead of passing them to dnsproxy. */
     fun sanitizeServices(file: AiServicesFile): List<AiService> {
         val seen = HashSet<String>()
@@ -50,8 +80,16 @@ object AiLogic {
         return file.providers.mapNotNull { raw ->
             val id = raw.id.trim().lowercase()
             val doh = raw.doh.trim()
-            if (!ID.matches(id) || id == CUSTOM_ID || !seen.add(id) || !validDoh(doh)) return@mapNotNull null
-            AiProvider(id = id, name = raw.name.trim().ifEmpty { id }, doh = doh, note = raw.note.trim())
+            val udp = raw.udp.trim()
+            if (!ID.matches(id) || id == CUSTOM_ID || !seen.add(id)) return@mapNotNull null
+            if (!validDoh(doh) && !validUdp(udp)) return@mapNotNull null
+            AiProvider(
+                id = id,
+                name = raw.name.trim().ifEmpty { id },
+                doh = if (validDoh(doh)) doh else "",
+                note = raw.note.trim(),
+                udp = if (validUdp(udp)) udp else "",
+            )
         }
     }
 
@@ -91,15 +129,16 @@ object AiLogic {
             if (s.id !in selected) continue
             val pid = chosen[s.id] ?: continue
             val p = byId[pid] ?: continue
-            if (!validDoh(p.doh)) continue
+            val ep = endpoint(p) ?: continue
             val list = groups.getOrPut(pid) { ArrayList() }
             for (d in s.domains) if (used.add(d)) list.add(d)
         }
         return buildString {
             for ((pid, domains) in groups) {
                 val p = byId[pid] ?: continue
+                val ep = endpoint(p) ?: continue
                 if (domains.isEmpty()) continue
-                append("[/").append(domains.joinToString("/")).append("/]").append(p.doh.trim()).append('\n')
+                append("[/").append(domains.joinToString("/")).append("/]").append(ep).append('\n')
             }
         }
     }

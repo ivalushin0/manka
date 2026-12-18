@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "providers": [
     {
       "id": "geohide_us",
@@ -50,6 +50,12 @@
       "id": "geohide_eu",
       "name": "GeoHide EU",
       "doh": "https://eu.geohide.ru/dns-query"
+    },
+    {
+      "id": "zombiez",
+      "name": "Zombiez DNS",
+      "doh": "",
+      "udp": "186.243.168.31"
     }
   ]
 }

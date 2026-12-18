@@ -15,6 +15,8 @@ class Applier(
     private val presets: PresetRepository,
     /** Per-domain upstream rules of the AI Smart DNS (empty when it is off). */
     private val aiRules: () -> String = { "" },
+    /** Plain UDP resolver IPs used by AI Smart DNS providers (exempted from the :53 redirect). */
+    private val aiPlain: () -> String = { "" },
 ) {
     data class EngineConfig(val args: List<String>, val tcpPorts: String, val udpPorts: String)
 
@@ -128,6 +130,10 @@ class Applier(
         val aiOn = prefs.aiEnabled && aiRules().isNotBlank()
         kv("AI_DNS", if (aiOn) 1 else 0)
         kv("AI_DNS_PORT", AiProbe.AI_RESOLVER_PORT)
+        // the app probes UDP DNS providers with raw sockets from its own uid; those queries and
+        // aidns queries to plain-UDP resolvers bypass the local :53 redirect
+        kv("APP_UID", android.os.Process.myUid())
+        kv("AI_PLAIN", "\"" + (if (aiOn) aiPlain().trim() else "") + "\"")
     }
 
     /** The proxy server if the proxy is on and its key is valid. */

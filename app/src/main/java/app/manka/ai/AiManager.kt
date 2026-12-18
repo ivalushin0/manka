@@ -120,13 +120,28 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
         return r.addresses
     }
 
+    private suspend fun queryProvider(provider: AiProvider, domain: String): DnsAnswer {
+        val ep = AiLogic.endpoint(provider) ?: throw java.io.IOException("провайдер без адреса")
+        return if (AiLogic.validDoh(provider.doh)) AiProbe.doh(provider.doh, domain, DOH_TIMEOUT)
+        else AiProbe.udp(provider.udp, domain, DOH_TIMEOUT)
+    }
+
+    /** Resolver IPs of plain-UDP providers currently used by selected services (module exemptions). */
+    fun plainUpstreams(cat: AiCatalog = _catalog.value, state: AiState = readState()): String {
+        if (!prefs.aiEnabled) return ""
+        val selected = selected(cat)
+        val chosen = selected.mapNotNull { id -> chosenFor(id, state)?.let { id to it } }.toMap()
+        val byId = providers(cat).associateBy { it.id }
+        return chosen.values.mapNotNull { pid -> byId[pid]?.let { AiLogic.plainResolverIp(it) } }.distinct().joinToString(" ")
+    }
+
     private suspend fun probePair(service: AiService, provider: AiProvider, cache: ConcurrentHashMap<String, List<String>>): AiProviderResult {
         val domains = (service.probeDomains + service.probeHost).distinct().filter { it.isNotBlank() }
         val total = domains.size
         if (total == 0) return AiProviderResult(providerId = provider.id, error = "нет доменов")
         val replies = coroutineScope {
             domains.map { d ->
-                async(Dispatchers.IO) { d to runCatching { AiProbe.doh(provider.doh, d, DOH_TIMEOUT) } }
+                async(Dispatchers.IO) { d to runCatching { queryProvider(provider, d) } }
             }.awaitAll()
         }
         var covered = 0
@@ -175,21 +190,24 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
         if (ips.isEmpty()) {
             return AiProviderResult(providerId = provider.id, ok = false, coverage = covered, total = total, error = "нет адреса прокси")
         }
-        var lastProbe = ""
-        for (ip in ips) {
-            val r = AiProbe.httpsProbe(service.probeHost, ip, service.probePath, service.probeMode, service.expect, HTTPS_TIMEOUT)
-            if (r.ok) {
-                return AiProviderResult(
-                    providerId = provider.id,
-                    ok = true,
-                    latencyMs = dnsMs + r.ttfbMs,
-                    coverage = covered,
-                    total = total,
-                    exitCountry = r.exitCountry,
-                )
-            }
-            lastProbe = r.error
+        // try the returned proxy IPs concurrently: faster and one slow IP does not hide a live one
+        val probes = coroutineScope {
+            ips.map { ip ->
+                async(Dispatchers.IO) { AiProbe.httpsProbe(service.probeHost, ip, service.probePath, service.probeMode, service.expect, HTTPS_TIMEOUT) }
+            }.awaitAll()
         }
+        val good = probes.filter { it.ok }.minByOrNull { it.ttfbMs }
+        if (good != null) {
+            return AiProviderResult(
+                providerId = provider.id,
+                ok = true,
+                latencyMs = dnsMs + good.ttfbMs,
+                coverage = covered,
+                total = total,
+                exitCountry = good.exitCountry,
+            )
+        }
+        val lastProbe = probes.mapNotNull { it.error.takeIf { e -> e.isNotBlank() } }.firstOrNull().orEmpty()
         return AiProviderResult(
             providerId = provider.id,
             ok = false,
@@ -268,7 +286,7 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
     }
 
     companion object {
-        const val DOH_TIMEOUT = 5000
-        const val HTTPS_TIMEOUT = 8000
+        const val DOH_TIMEOUT = 6000
+        const val HTTPS_TIMEOUT = 10000
     }
 }

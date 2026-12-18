@@ -164,6 +164,18 @@ setup_dns() {
 	# dnsproxy's own fallbacks are DoH (port 443), which this chain does not touch.
 	ipt -t nat -A MANKA_DNS -m owner --uid-owner "${TGWS_UID:-2000}" -j RETURN
 	if [ "$_to" = local ]; then
+		# Smart DNS probes: the Manka app queries UDP providers directly (raw sockets from its uid),
+		# and aidns as root queries plain-UDP upstreams. Both must bypass our own :53 redirect;
+		# netd (root, system DNS) and all normal apps still go to the local resolver.
+		if [ -n "$APP_UID" ]; then
+			ipt -t nat -A MANKA_DNS -m owner --uid-owner "$APP_UID" -p udp --dport 53 -j RETURN
+			ipt -t nat -A MANKA_DNS -m owner --uid-owner "$APP_UID" -p tcp --dport 53 -j RETURN
+		fi
+		for _ip in $AI_PLAIN; do
+			case "$_ip" in
+				*.*.*.*) ipt -t nat -A MANKA_DNS -d "$_ip" -p udp --dport 53 -j RETURN ;;
+			esac
+		done
 		ipt -t nat -A MANKA_DNS -p udp --dport 53 -j REDIRECT --to-ports "$_local_port"
 		ipt -t nat -A MANKA_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$_local_port"
 		# DoT to the network's resolver is refused, the system then asks port 53 (redirected above)

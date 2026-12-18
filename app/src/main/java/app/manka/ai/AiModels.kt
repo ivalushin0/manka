@@ -28,6 +28,8 @@ data class AiProvider(
     val name: String = "",
     val doh: String = "",
     val note: String = "",
+    /** Plain UDP resolver (host or host:port), used only when [doh] is empty (e.g. Zombiez). */
+    val udp: String = "",
 )
 
 @Serializable

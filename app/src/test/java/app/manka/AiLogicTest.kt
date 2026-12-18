@@ -169,6 +169,25 @@ class AiLogicTest {
     }
 
     @Test
+    fun plainUdpProviderIsValidAndBecomesPlainRule() {
+        assertTrue(AiLogic.validUdp("186.243.168.31"))
+        assertTrue(AiLogic.validUdp("186.243.168.31:5353"))
+        assertFalse(AiLogic.validUdp("186.243.168.31:0"))
+        assertFalse(AiLogic.validUdp("999.1.1.1"))
+        assertFalse(AiLogic.validUdp("dns.example.com"))
+        val providers = AiLogic.sanitizeProviders(
+            AiProvidersFile(providers = listOf(AiProvider(id = "zombiez", name = "Zombiez", doh = "", udp = "186.243.168.31"))),
+        )
+        assertEquals(listOf("zombiez"), providers.map { it.id })
+        val z = providers.single()
+        assertEquals("186.243.168.31", AiLogic.endpoint(z))
+        assertEquals("186.243.168.31", AiLogic.plainResolverIp(z))
+        assertNull(AiLogic.plainResolverIp(AiProvider(id = "doh", name = "DoH", doh = "https://us.geohide.ru/dns-query")))
+        val svc = listOf(AiService(id = "gemini", name = "Gemini", domains = listOf("gemini.google.com")))
+        assertEquals("[/gemini.google.com/]186.243.168.31\n", AiLogic.rules(svc, setOf("gemini"), mapOf("gemini" to "zombiez"), providers))
+    }
+
+    @Test
     fun overridesRoundTripAndRejectJunk() {
         val map = mapOf("chatgpt" to "geohide_us", "gemini" to "dagami")
         val text = AiLogic.formatOverrides(map)

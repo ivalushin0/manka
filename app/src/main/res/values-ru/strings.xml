@@ -513,7 +513,7 @@
     <string name="ai_hero_on_title">ИИ через Smart DNS</string>
     <string name="ai_hero_on_sub">Работают %1$d из %2$d · проверено %3$s</string>
     <string name="ai_hero_off_title">Доступ к ИИ без ключа</string>
-    <string name="ai_hero_off_sub">Выберите сервисы — Manka подберёт рабочий DNS. Ключ Xray не нужен.</string>
+    <string name="ai_hero_off_sub">Выберите сервисы — Manka подберёт рабочий DNS.</string>
     <string name="ai_hero_never">ещё не проверялось</string>
     <string name="ai_hero_need_bypass">Сначала включите обход на главной: Smart DNS использует DNS-модуль Manka.</string>
     <string name="ai_check">Проверить</string>
@@ -546,7 +546,7 @@
     <string name="ai_status_progress">проверяю…</string>
     <string name="ai_status_no_key">выберите сервисы для проверки</string>
     <string name="ai_auto_chip">Авто</string>
-    <string name="ai_select_all">Выбрать все</string>
+    <string name="ai_select_all">Все</string>
     <string name="ai_select_defaults">Рекомендуемые</string>
     <string name="ai_clear">Сбросить</string>
     <string name="ai_auto_check">Проверять автоматически</string>

@@ -49,6 +49,9 @@ DNS_PORT=10853
 # Smart DNS for AI services: a second dnsproxy with per-domain upstreams (lib/aidns.sh)
 AI_DNS=0
 AI_DNS_PORT=10854
+# Plain-UDP Smart DNS upstreams (dnsproxy queries them as root) and the app uid allowed to probe UDP DNS
+AI_PLAIN=
+APP_UID=
 # never bypassed: root daemons (TG WS Proxy, dnsproxy, ciadpi) need no bypass and a strategy only
 # disturbs them; 1073 is the network stack, whose disturbed connectivity check leaves Wi-Fi
 # "without internet" and the phone on mobile data

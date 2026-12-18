@@ -53,7 +53,7 @@ start_ai_dns() {
 	for _u in $_def; do set -- "$@" -u "$_u"; done
 	while IFS= read -r _r || [ -n "$_r" ]; do
 		case "$_r" in
-			\[*https://*) set -- "$@" -u "$_r" ;;
+			\[*) set -- "$@" -u "$_r" ;;
 		esac
 	done < "$AI_RULES"
 	_cd=

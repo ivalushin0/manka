@@ -160,6 +160,32 @@ object AiProbe {
         }
     }
 
+    /**
+     * Plain UDP DNS query to an external Smart DNS provider (e.g. Zombiez). The app's raw :53
+     * queries are exempted from Manka's own DNS redirect by the module (APP_UID).
+     */
+    fun udp(upstream: String, domain: String, timeoutMs: Int = 6000): DnsAnswer {
+        val started = System.nanoTime()
+        val id = Random.nextInt(1, 65535)
+        val query = DnsWire.buildQuery(domain, id)
+        val host = upstream.trim().substringBefore(':')
+        val port = upstream.trim().substringAfter(':', "").toIntOrNull() ?: 53
+        var socket: DatagramSocket? = null
+        try {
+            socket = DatagramSocket()
+            socket.soTimeout = timeoutMs
+            val addr = InetAddress.getByName(host)
+            socket.send(DatagramPacket(query, query.size, addr, port))
+            val buf = ByteArray(4096)
+            val resp = DatagramPacket(buf, buf.size)
+            socket.receive(resp)
+            val parsed = DnsWire.parse(buf.copyOf(resp.length), id)
+            return DnsAnswer(parsed.rcode, parsed.addresses, (System.nanoTime() - started) / 1_000_000)
+        } finally {
+            runCatching { socket?.close() }
+        }
+    }
+
     private fun readLine(input: InputStream, max: Int = 4096): String? {
         val out = ByteArrayOutputStream()
         while (out.size() < max) {
@@ -214,8 +240,10 @@ object AiProbe {
             raw.connect(InetSocketAddress(ip, 443), timeoutMs)
             socket = raw
             raw.startHandshake()
-            val req = "GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0 (Linux; Android) Manka\r\n" +
-                "Accept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
+            val req = "GET $path HTTP/1.1\r\nHost: $host\r\n" +
+                "User-Agent: Mozilla/5.0 (Linux; Android 15; Manka) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\r\n" +
+                "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n" +
+                "Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
             val out = raw.outputStream
             out.write(req.toByteArray(Charsets.ISO_8859_1))
             out.flush()
