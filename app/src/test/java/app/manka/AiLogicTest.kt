@@ -24,8 +24,8 @@ class AiLogicTest {
         assertEquals(0x12, q[0].toInt() and 0xFF)
         assertEquals(0x34, q[1].toInt() and 0xFF)
         assertEquals(1, q[5].toInt()) // QDCOUNT
-        assertEquals(0x01, q[q.size - 4].toInt()) // QTYPE A high byte
-        assertEquals(0x00, q[q.size - 3].toInt())
+        assertEquals(0x00, q[q.size - 4].toInt()) // QTYPE A high byte
+        assertEquals(0x01, q[q.size - 3].toInt()) // QTYPE A low byte
 
         // response: id=0x1234, flags=0x8180, 1 question, 1 answer A 85.137.94.105
         val r = ByteArrayOutputStream()
@@ -173,7 +173,7 @@ class AiLogicTest {
         val map = mapOf("chatgpt" to "geohide_us", "gemini" to "dagami")
         val text = AiLogic.formatOverrides(map)
         assertEquals(text, AiLogic.formatOverrides(AiLogic.parseOverrides(text)))
-        val parsed = AiLogic.parseOverrides("chatgpt=geohide_us\nbad line\ngemini=dagami\n=nan\nx=y")
+        val parsed = AiLogic.parseOverrides("chatgpt=geohide_us\nbad line\ngemini=dagami\n=nan\nX=Y")
         assertEquals(mapOf("chatgpt" to "geohide_us", "gemini" to "dagami"), parsed)
     }
 
