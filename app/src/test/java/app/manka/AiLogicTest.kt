@@ -200,7 +200,8 @@ class AiLogicTest {
             ),
         )
         val z = providers.single()
-        assertEquals(listOf("gemini", "chatgpt"), z.skipServices)
+        // ids are normalized like the rest of the catalog; a syntactically valid unknown id is harmless
+        assertEquals(listOf("gemini", "chatgpt", "upper"), z.skipServices)
         assertFalse(AiLogic.supports(z, "gemini"))
         assertFalse(AiLogic.supports(z, "chatgpt"))
         assertTrue(AiLogic.supports(z, "claude"))
