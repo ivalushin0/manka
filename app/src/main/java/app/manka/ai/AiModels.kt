@@ -30,6 +30,12 @@ data class AiProvider(
     val note: String = "",
     /** Plain UDP resolver (host or host:port), used only when [doh] is empty (e.g. Zombiez). */
     val udp: String = "",
+    /**
+     * Service ids this provider must not be offered for. A provider can resolve a domain and even
+     * serve the website while the native app still rejects the user's country (Zombiez + Gemini
+     * Android), so "web opens" is not enough for these services.
+     */
+    val skipServices: List<String> = emptyList(),
 )
 
 @Serializable

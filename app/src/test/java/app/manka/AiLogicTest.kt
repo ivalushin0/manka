@@ -188,6 +188,28 @@ class AiLogicTest {
     }
 
     @Test
+    fun providerCanBeExcludedFromServicesWhereOnlyTheWebWorks() {
+        val providers = AiLogic.sanitizeProviders(
+            AiProvidersFile(
+                providers = listOf(
+                    AiProvider(
+                        id = "zombiez", name = "Zombiez", udp = "186.243.168.31",
+                        skipServices = listOf(" Gemini ", "bad id", "chatgpt", "gemini", "UPPER"),
+                    ),
+                ),
+            ),
+        )
+        val z = providers.single()
+        assertEquals(listOf("gemini", "chatgpt"), z.skipServices)
+        assertFalse(AiLogic.supports(z, "gemini"))
+        assertFalse(AiLogic.supports(z, "chatgpt"))
+        assertTrue(AiLogic.supports(z, "claude"))
+        // JSON catalogs omit skipServices: the provider stays usable everywhere until restricted.
+        val open = AiProvider(id = "doh", name = "DoH", doh = "https://dns.example/dns-query")
+        assertTrue(AiLogic.supports(open, "gemini"))
+    }
+
+    @Test
     fun overridesRoundTripAndRejectJunk() {
         val map = mapOf("chatgpt" to "geohide_us", "gemini" to "dagami")
         val text = AiLogic.formatOverrides(map)

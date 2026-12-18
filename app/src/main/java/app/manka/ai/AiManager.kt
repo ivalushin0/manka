@@ -139,6 +139,12 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
         val domains = (service.probeDomains + service.probeHost).distinct().filter { it.isNotBlank() }
         val total = domains.size
         if (total == 0) return AiProviderResult(providerId = provider.id, error = "нет доменов")
+        // Not every resolver that opens the website runs the native app (country check, app APIs).
+        // Known provider+service exclusions come from the refreshable catalog, so no latency score
+        // can make Manka auto-pick a provider that fails the real app.
+        if (!AiLogic.supports(provider, service.id)) {
+            return AiProviderResult(providerId = provider.id, ok = false, total = total, error = "не подходит для приложения")
+        }
         val replies = coroutineScope {
             domains.map { d ->
                 async(Dispatchers.IO) { d to runCatching { queryProvider(provider, d) } }

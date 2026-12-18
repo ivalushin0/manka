@@ -89,11 +89,15 @@ object AiLogic {
                 doh = if (validDoh(doh)) doh else "",
                 note = raw.note.trim(),
                 udp = if (validUdp(udp)) udp else "",
+                skipServices = raw.skipServices.map { it.trim().lowercase() }.filter { ID.matches(it) }.distinct(),
             )
         }
     }
 
     const val CUSTOM_ID = "custom"
+
+    /** Whether this provider is allowed to be used for [serviceId] (catches app-only restrictions). */
+    fun supports(provider: AiProvider, serviceId: String): Boolean = serviceId !in provider.skipServices
 
     /** Provider's answer really points somewhere other than normal DNS: non-empty, not 0.0.0.0, differs from baseline. */
     fun isProxyAnswer(answers: List<String>?, baseline: List<String>?): Boolean {

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "providers": [
     {
       "id": "geohide_us",
@@ -54,8 +54,10 @@
     {
       "id": "zombiez",
       "name": "Zombiez DNS",
+      "note": "Resolves Gemini web, but the Gemini Android app rejects its country. Not offered for Gemini.",
       "doh": "",
-      "udp": "186.243.168.31"
+      "udp": "186.243.168.31",
+      "skipServices": ["gemini"]
     }
   ]
 }
