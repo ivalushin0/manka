@@ -148,11 +148,24 @@ class Applier(
     /** Writes the configuration and restarts the module. */
     /** Applies from the UI, the worker, the tile and the notification never overlap. */
     private val lock = Mutex()
+    /** Exact AI rules last applied in this process; null when AI is off or apply did not succeed. */
+    private var appliedAiRules: String? = null
 
     suspend fun apply(): ModuleStatus = lock.withLock {
         refreshListsOnly()
         writeConfigLocked()
-        Module.start()
+        val status = Module.start()
+        // netd caches the old provider's answer separately from dnsproxy. Flush connected networks
+        // only when the AI upstream rules actually changed and the module reports a usable start;
+        // a failed/absent ndc is logged as a no-op by DnsCacheReset and never fails configuration.
+        val activeRules = if (prefs.aiEnabled && status.usable) aiRules().trim().takeIf { it.isNotEmpty() } else null
+        if (activeRules != null && activeRules != appliedAiRules) {
+            appliedAiRules = activeRules
+            runCatching { DnsCacheReset.flush(context, "ai-provider-or-rules") }
+        } else if (activeRules == null) {
+            appliedAiRules = null
+        }
+        status
     }
 
     /**

@@ -123,7 +123,7 @@ jobs:
       - name: Export strategies, unit tests
         # --no-build-cache: the exports are a side effect of the tests (build/strategies, build/proxy),
         # a cached test run writes nothing and the validation below has nothing to check
-        run: gradle --no-daemon --no-build-cache :app:testReleaseUnitTest --tests 'app.manka.ExportStrategiesTest' --tests 'app.manka.ProxyConfigTest' --tests 'app.manka.CoreLogicTest' --tests 'app.manka.AiLogicTest'
+        run: gradle --no-daemon --no-build-cache :app:testReleaseUnitTest --tests 'app.manka.ExportStrategiesTest' --tests 'app.manka.ProxyConfigTest' --tests 'app.manka.CoreLogicTest' --tests 'app.manka.AiLogicTest' --tests 'app.manka.DnsCacheResetTest' --tests 'app.manka.IpBlockDiagnosisTest' --tests 'app.manka.AppProfilesTest' --tests 'app.manka.UpdateIntegrityTest'
 
       - name: Run them through nfqws, nfqws2 and ciadpi
         run: bash scripts/validate-strategies.sh app/build/strategies
@@ -189,11 +189,15 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/*.apk "out/Manka-$NAME.apk"
           cp build/manka-module.zip "out/Manka-module-$NAME.zip"
+          # the checksums of the files: the app checks a download against them before installing it
+          APK_SHA=$(sha256sum "out/Manka-$NAME.apk" | cut -d' ' -f1)
+          MODULE_SHA=$(sha256sum "out/Manka-module-$NAME.zip" | cut -d' ' -f1)
           # every commit is a version: the app shows the subjects newer than the installed build
           git log -30 --format=%s | jq -R . | jq -s \
-            --argjson code "$COUNT" --arg name "$NAME" \
-            '{versionCode: $code, versionName: $name, apk: "Manka-\($name).apk", module: "Manka-module-\($name).zip", changes: .}' \
+            --argjson code "$COUNT" --arg name "$NAME" --arg apkSha "$APK_SHA" --arg moduleSha "$MODULE_SHA" \
+            '{versionCode: $code, versionName: $name, apk: "Manka-\($name).apk", module: "Manka-module-\($name).zip", apkSha256: $apkSha, moduleSha256: $moduleSha, changes: .}' \
             > out/version.json
+          jq -e . out/version.json > /dev/null
           cat out/version.json
           ls -la out
 

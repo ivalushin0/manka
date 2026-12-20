@@ -47,9 +47,8 @@ object Targets {
             "general", R.string.group_general,
             listOf(
                 "https://rutracker.org/",
-                // the Instagram web host is listed in the "instagram" group; it opens through the
-                // bypass on both measured networks, unlike the cdninstagram API hosts
-                "https://www.facebook.com/",
+                // www.facebook.com lives in the dedicated "facebook" group; keeping it here too made
+                // the general score count the same host twice. Instagram/Facebook are still separate.
                 "https://x.com/",
                 "https://www.linkedin.com/",
                 "https://proton.me/",

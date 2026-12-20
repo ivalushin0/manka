@@ -94,8 +94,18 @@ object Module {
             context.assets.open("module.zip").use { input -> zip.outputStream().use { input.copyTo(it) } }
         } else {
             // the APK carries the 64-bit binaries only: other phones get the full module of the release
-            runCatching { Updater.downloadModule(zip) }.getOrElse { e ->
+            val info = runCatching { Updater.check() }.getOrElse { e ->
+                return Root.Result(1, "cannot read the release manifest: ${e.message}")
+            }
+            val file = runCatching { Updater.downloadModuleFile(zip, info) }.getOrElse { e ->
+                zip.delete()
                 return Root.Result(1, "cannot download the module for this CPU: ${e.message}")
+            }
+            // the checksum of the release: a broken or tampered archive never reaches ksud / magisk
+            val problem = Hash.verify(file, info.moduleSha256)
+            if (problem != null) {
+                zip.delete()
+                return Root.Result(1, "the module cannot be installed: $problem")
             }
         }
         zip.setReadable(true, false)

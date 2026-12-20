@@ -11,6 +11,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /** Self-update from GitHub releases: the rolling "latest" build carries a version.json next to the APK. */
 object Updater {
@@ -19,7 +20,17 @@ object Updater {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    data class Info(val versionCode: Int, val versionName: String, val apk: String, val module: String? = null, val changes: List<String> = emptyList()) {
+    data class Info(
+        val versionCode: Int,
+        val versionName: String,
+        val apk: String,
+        val module: String? = null,
+        val changes: List<String> = emptyList(),
+        /** SHA-256 of the APK. The manifests of the old builds do not carry it. */
+        val apkSha256: String? = null,
+        /** SHA-256 of the module archive. The manifests of the old builds do not carry it. */
+        val moduleSha256: String? = null,
+    ) {
         /** Commit subjects of the versions newer than the installed one (one commit = one version). */
         val news get() = changes.take((versionCode - BuildConfig.VERSION_CODE).coerceIn(0, changes.size))
         val newer get() = versionCode > BuildConfig.VERSION_CODE
@@ -30,14 +41,38 @@ object Updater {
 
     /**
      * The full module (binaries of every CPU) of this app version, else of the latest build: the
-     * APK only carries the 64-bit ARM binaries.
+     * APK only carries the 64-bit ARM binaries. The archive is checked against the checksum the
+     * manifest publishes: a mismatch deletes the file and the download fails.
      */
-    suspend fun downloadModule(dest: File): File =
-        runCatching { Http.download("$BASE/Manka-module-${BuildConfig.VERSION_NAME}.zip", dest) }
-            .getOrElse { check().module?.let { Http.download("$BASE/$it", dest) } ?: throw it }
+    suspend fun downloadModule(dest: File): File {
+        val info = check()
+        val file = downloadModuleFile(dest, info)
+        val problem = Hash.verify(file, info.moduleSha256)
+        if (problem != null) {
+            file.delete()
+            throw IOException(problem)
+        }
+        file
+    }
+
+    /**
+     * The module archive of the release, without the checksum check: the caller that already has
+     * the manifest at hand checks the file itself (see [Hash.verify]).
+     */
+    suspend fun downloadModuleFile(dest: File, info: Info): File {
+        val own = "Manka-module-${BuildConfig.VERSION_NAME}.zip"
+        // the module of this app version (the release keeps it only while the app is up to date),
+        // else the module of the latest build: only the one the manifest describes can be checked
+        val name = if (own == info.module) own else info.module ?: own
+        Http.download("$BASE/$name", dest)
+    }
 
     /** Downloads the APK into the cache, reporting progress 0..1 (or -1 when the size is unknown). */
     suspend fun download(context: Context, info: Info, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        // the release publishes the checksum of the APK: without it the download cannot be
+        // verified, and an unverifiable file is never installed
+        val expected = Hash.normalize(info.apkSha256)
+            ?: throw IOException("the release does not publish a SHA-256 checksum for the APK, the download cannot be verified")
         val dest = File(context.cacheDir, "update/manka.apk")
         dest.parentFile?.mkdirs()
         var url = info.apkUrl
@@ -63,6 +98,7 @@ object Updater {
         }
         try {
             val total = c.contentLengthLong
+            val md = MessageDigest.getInstance("SHA-256")
             c.inputStream.use { input ->
                 dest.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -72,6 +108,7 @@ object Updater {
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
+                        md.update(buf, 0, n)
                         done += n
                         if (done - last > 128 * 1024) {
                             last = done
@@ -81,8 +118,17 @@ object Updater {
                     if (total > 0 && done != total) throw IOException("incomplete download ($done/$total)")
                 }
             }
+            // the checksum of the release: a broken or tampered APK is deleted and never installed
+            val actual = Hash.hex(md.digest())
+            if (actual != expected) {
+                dest.delete()
+                throw IOException("the checksum of the APK does not match: expected $expected, got $actual; the file is deleted")
+            }
             onProgress(1f)
             dest
+        } catch (e: Exception) {
+            dest.delete()
+            throw e
         } finally {
             c.disconnect()
         }
