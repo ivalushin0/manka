@@ -22,22 +22,23 @@ class Applier(
 ) {
     data class EngineConfig(val args: List<String>, val tcpPorts: String, val udpPorts: String)
 
-    /** Installed subscription lists + the app's own custom-sites file, for list-only mode. */
+    /** Installed domain subscriptions, for allowlist-first routing. */
     @Volatile private var listsOnlyTargets: List<String> = emptyList()
 
     private suspend fun refreshListsOnly() {
         if (!prefs.listOnly) { listsOnlyTargets = emptyList(); return }
-        // `find` on the phone: kit lists live in kits/, here are subscriptions + generated files
+        // `find` on the phone: installed subscriptions live in lists/. Generated helpers are not
+        // subscriptions. Auto-selection targets (`custom_sites`) are deliberately NOT a bypass
+        // allowlist: that field is a strategy-test form and must not silently route a working site
+        // through DPI. A user bypasses a particular site by adding a custom service for it.
         val found = Root.exec(
             "find ${Paths.LISTS} -maxdepth 1 -type f -name '*.txt' " +
                 "! -name 'manka-exclude.txt' ! -name 'manka-subscriptions.txt' ! -name 'svc-*' " +
-                "! -name '$CUSTOM_LIST' 2>/dev/null",
+                "! -name '$CUSTOM_LIST' ! -name '$NONE_LIST' 2>/dev/null",
         ).out.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val customSites = Services.parseDomains(prefs.customSites)
-        // nothing to restrict to -> list-only silently does nothing instead of blocking everything
-        listsOnlyTargets = (
-            found + if (customSites.isNotEmpty()) listOf("${Paths.LISTS}/$CUSTOM_LIST") else emptyList()
-            ).sorted()
+        // No subscriptions yet: point the engine at an RFC 2606 .invalid name that cannot be a real
+        // destination, instead of treating an empty allowlist as "process everything".
+        listsOnlyTargets = (found.ifEmpty { listOf("${Paths.LISTS}/$NONE_LIST") }).sorted()
     }
 
     fun engineConfig(engine: Engine, preset: Preset): EngineConfig {
@@ -185,7 +186,9 @@ class Applier(
         if (engine == Engine.BYEDPI) return main
         val overrides = prefs.services.mapNotNull { s -> prefs.servicePreset(engine, key, s.id)?.let { s to it } }
         val voice = prefs.discordVoice
-        if (overrides.isEmpty() && !voice && listsOnlyTargets.isEmpty()) return main
+        // With safe allowlist routing the general strategy must be merged even when there are no
+        // service overrides: Services.merge adds the subscription hostlist(s) to every main block.
+        if (!prefs.listOnly && overrides.isEmpty() && !voice) return main
 
         val scoped = overrides.mapNotNull { (s, id) ->
             if (id == Services.OFF) return@mapNotNull null
@@ -220,10 +223,9 @@ class Applier(
         for (s in prefs.services) {
             files[Services.listPath(s.id)] = tmp("svc-${s.id}.txt", Services.listContent(s))
         }
-        // list-only mode: the user's own sites are one of the lists the main strategy is limited to
+        // Safe allowlist routing. `manka-custom.txt` from older builds is removed after the swap.
         if (prefs.listOnly) {
-            // host names, not URLs: nfqws matches hostlists; junk lines are dropped
-            files["${Paths.LISTS}/$CUSTOM_LIST"] = tmp(CUSTOM_LIST, Services.parseDomains(prefs.customSites).joinToString("\n", postfix = "\n"))
+            files["${Paths.LISTS}/$NONE_LIST"] = tmp(NONE_LIST, "manka.invalid\n")
         }
         for (key in profileKeys()) {
             val cfg = profileConfig(key)
@@ -261,7 +263,7 @@ class Applier(
                 before = "rm -rf $NEW_PROFILES",
                 after = "rm -rf ${Paths.PROFILES} && mv $NEW_PROFILES ${Paths.PROFILES}\n$proxyScript\n" +
                     "rm -rf $AI_PROFILES && mv $AI_PROFILES_NEW $AI_PROFILES 2>/dev/null || true\n" +
-                    "$cleanServiceLists\n" + excludeListScript(),
+                    "$cleanServiceLists\nrm -f ${Paths.LISTS}/$CUSTOM_LIST\nexcludeListScript()",
             )
         } finally {
             proxy?.delete()
@@ -291,6 +293,7 @@ class Applier(
         private const val NEW_PROFILES = "${Paths.PROFILES}.new"
         private const val PROXY_CONFIG = "${Paths.DATA}/proxy.json"
         private const val CUSTOM_LIST = "manka-custom.txt"
+        private const val NONE_LIST = "manka-none.txt"
         private const val AI_PROFILES = "${Paths.DATA}/ai/profiles"
         private const val AI_PROFILES_NEW = "${Paths.DATA}/ai/profiles.new"
         private val AI_PROFILE_KEY = Regex("""^(wifi|mobile|wifi_[0-9a-f]{8})$""")

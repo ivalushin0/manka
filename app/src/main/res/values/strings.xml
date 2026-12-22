@@ -258,7 +258,7 @@
     <!-- settings -->
     <string name="settings_bypass">Bypass</string>
     <string name="block_quic">Block QUIC (UDP 443)</string>
-    <string name="block_quic_hint">Apps fall back to TCP, which the strategies handle best. Recommended.</string>
+    <string name="block_quic_hint">Forces all queued apps to TCP by rejecting UDP/443, including ordinary sites. Keep off with safe list routing; enable only if a bypassed service fails over QUIC.</string>
     <string name="ipv6">IPv6</string>
     <string name="ipv6_hint">Apply the bypass to IPv6 traffic too</string>
     <string name="dns_title">DNS</string>
@@ -501,8 +501,8 @@
     <string name="auto_simple_sites"> · site sets to check: %d</string>
     <string name="auto_simple_more">Advanced settings</string>
     <string name="auto_simple_hide">Hide settings</string>
-    <string name="list_only">Only process sites from lists</string>
-    <string name="list_only_hint">Store subscription lists + own sites + exclusions are processed; everything else goes direct. Services with their own strategy are unaffected.</string>
+    <string name="list_only">Bypass only sites from lists (safe mode)</string>
+    <string name="list_only_hint">Only installed store subscription lists are checked by the general strategy; everything else goes directly without DPI changes. Services with their own strategy still use their own domain lists. To bypass a site not in a subscription, add it as a custom service.</string>
 
     <!-- AI Smart DNS -->
     <string name="tab_ai">AI</string>

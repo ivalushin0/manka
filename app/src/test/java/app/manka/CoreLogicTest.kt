@@ -188,6 +188,26 @@ class CoreLogicTest {
         // empty list-only = process everything but the exclusions, as before
         val r2 = Services.merge(main, emptyList(), excluded = emptyList())
         assertFalse(r2.args.any { it.startsWith("--hostlist=") })
+        // safe routing with no installed subscriptions passes a non-matching sink list, so the
+        // general profile can never fall back to catch-all processing; explicit service lists remain.
+        val svc = Services.Scoped(
+            "/lists/svc-youtube.txt",
+            Services.Part(listOf("--filter-tcp=443", "--lua-desync=fake"), "443", "443"),
+            keepVoice = false,
+        )
+        val r3 = Services.merge(
+            main,
+            listOf(svc),
+            excluded = listOf("/lists/svc-youtube.txt"),
+            off = listOf("/lists/svc-youtube.txt"),
+            listOnly = listOf("/lists/manka-none.txt"),
+        )
+        val blocks3 = r3.args.joinToString(" ").split(" --new ")
+        assertEquals(2, blocks3.size)
+        assertTrue(blocks3[0].contains("--hostlist=/lists/svc-youtube.txt"))
+        assertFalse(blocks3[0].contains("--hostlist=/lists/manka-none.txt"))
+        assertTrue(blocks3[1].contains("--hostlist=/lists/manka-none.txt"))
+        assertTrue(blocks3[1].contains("--hostlist-exclude=/lists/svc-youtube.txt"))
     }
 
     @Test

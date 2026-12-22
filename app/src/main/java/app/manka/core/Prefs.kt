@@ -38,6 +38,17 @@ class Prefs(context: Context) {
                     putBoolean("ai_profile_state_v1", true)
                 }
             }
+            // Android bypass used to be exclusion-only: the general engine profile processed every
+            // TCP flow except a short exclude list. That broke ordinary sites (Habr, VK VC, BeatSaver)
+            // and stalled Google Play. Safe routing is allowlist-first: only store subscriptions and
+            // explicit service lists are processed; everything else goes direct with QUIC untouched.
+            if (!sp.getBoolean("allowlist_routing_v1", false)) {
+                sp.edit {
+                    putBoolean("list_only", true)
+                    putBoolean("block_quic", false)
+                    putBoolean("allowlist_routing_v1", true)
+                }
+            }
             // Google Play/GMS sustain long downloads and keep-alive connections over IPv4/IPv6.
             // Applying an aggressive DPI strategy to their TLS made Finsky stall with ERR_TIMED_OUT;
             // they are already reachable, so exclude them from the bypass once (user may change it).
@@ -349,7 +360,7 @@ class Prefs(context: Context) {
 
     // ---- bypass
     var blockQuic: Boolean
-        get() = sp.getBoolean("block_quic", true)
+        get() = sp.getBoolean("block_quic", false)
         set(v) = sp.edit { putBoolean("block_quic", v) }
     var ipv6: Boolean
         get() = sp.getBoolean("ipv6", true)
@@ -405,9 +416,12 @@ class Prefs(context: Context) {
     var customSites: String
         get() = str("custom_sites", "")
         set(v) = sp.edit { putString("custom_sites", v) }
-    /** Only sites from installed subscription lists + [customSites] are processed; the rest goes direct. */
+    /**
+     * Safe default: only hosts from installed domain lists are processed by the general strategy;
+     * the rest goes direct. Services with their own hostlists are independent of this switch.
+     */
     var listOnly: Boolean
-        get() = sp.getBoolean("list_only", false)
+        get() = sp.getBoolean("list_only", true)
         set(v) = sp.edit { putBoolean("list_only", v) }
     var autoFullMode: Boolean
         get() = sp.getBoolean("auto_full", false)

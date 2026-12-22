@@ -31,7 +31,8 @@ QNUM=200
 TEST_QNUM=210
 TCP_PORTS=80,443
 UDP_PORTS=
-BLOCK_QUIC=1
+# Off by default: blocking QUIC for every queued app breaks untouched direct connections.
+BLOCK_QUIC=0
 IPV6=1
 BYEDPI_PORT=10801
 BYEDPI_TEST_PORT=10899

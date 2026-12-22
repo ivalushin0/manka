@@ -256,7 +256,7 @@
     <!-- settings -->
     <string name="settings_bypass">Обход</string>
     <string name="block_quic">Блокировать QUIC (UDP 443)</string>
-    <string name="block_quic_hint">Приложения перейдут на TCP, с которым стратегии работают лучше всего. Рекомендуется.</string>
+    <string name="block_quic_hint">Принудительно переводит все приложения из очереди на TCP, отклоняя UDP/443, в том числе для обычных сайтов. Оставляйте выключенным при обходе по спискам; включайте, только если обходимый сервис не работает через QUIC.</string>
     <string name="ipv6">IPv6</string>
     <string name="ipv6_hint">Применять обход и к IPv6-трафику</string>
     <string name="dns_title">DNS</string>
@@ -501,8 +501,8 @@
     <string name="auto_simple_sites"> · наборов сайтов для проверки: %d</string>
     <string name="auto_simple_more">Расширенные настройки</string>
     <string name="auto_simple_hide">Скрыть настройки</string>
-    <string name="list_only">Обрабатывать только сайты из списков</string>
-    <string name="list_only_hint">Обрабатываются списки подписок из магазина + свои сайты + исключения; всё остальное идёт напрямую. Сервисы со своей стратегией не затрагиваются.</string>
+    <string name="list_only">Обходить только сайты из списков (безопасный режим)</string>
+    <string name="list_only_hint">Общая стратегия проверяет только установленные списки подписок из магазина; всё остальное идёт напрямую без изменения DPI. Сервисы со своей стратегией работают по своим спискам доменов. Чтобы обходить сайт вне подписки, добавьте его как пользовательский сервис.</string>
 
     <!-- AI Smart DNS -->
     <string name="tab_ai">ИИ</string>
