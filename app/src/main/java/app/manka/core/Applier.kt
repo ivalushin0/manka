@@ -34,7 +34,7 @@ class Applier(
         val found = Root.exec(
             "find ${Paths.LISTS} -maxdepth 1 -type f -name '*.txt' " +
                 "! -name 'manka-exclude.txt' ! -name 'manka-subscriptions.txt' ! -name 'svc-*' " +
-                "! -name '$CUSTOM_LIST' ! -name '$BUILTIN_LIST' 2>/dev/null",
+                "! -name '$CUSTOM_LIST' ! -name '$LEGACY_NONE_LIST' ! -name '$BUILTIN_LIST' 2>/dev/null",
         ).out.lines().map { it.trim() }.filter { it.isNotEmpty() }
         // The built-in list holds domains observed to need DPI bypass on Russian networks even when
         // a community subscription omits them (Cloudflare Workers). It is always materialised below.
