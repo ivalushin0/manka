@@ -67,9 +67,17 @@ data class AiServiceResult(
 
 @Serializable
 data class AiState(
+    /**
+     * Version of the verification algorithm that produced this snapshot; zero/missing means a legacy
+     * snapshot that must never build rules or be shown as a current result (see [AiLogic.AI_CHECK_VERSION]).
+     */
+    val checkVersion: Int = 0,
     val checkedAt: Long = 0,
     val services: List<AiServiceResult> = emptyList(),
 ) {
+    /** A snapshot is usable only when it was produced by the current verification algorithm. */
+    fun isCurrent(): Boolean = AiLogic.stateIsCurrent(this)
+
     fun service(id: String): AiServiceResult? = services.firstOrNull { it.serviceId == id }
     fun result(serviceId: String, providerId: String): AiProviderResult? =
         service(serviceId)?.results?.firstOrNull { it.providerId == providerId }

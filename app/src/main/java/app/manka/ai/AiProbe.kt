@@ -197,11 +197,13 @@ object AiProbe {
         return out.toString("ISO-8859-1")
     }
 
-    private fun readUntil(input: InputStream, max: Int, stop: (String) -> Boolean): String {
+    private fun readUntil(input: InputStream, max: Int, stop: (String) -> Boolean, deadlineMs: Long): String {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(4096)
         var left = max
         while (left > 0) {
+            // a provider that drips bytes slowly must not keep a probe (and the whole check) busy forever
+            if (System.currentTimeMillis() > deadlineMs) throw IOException("HTTPS body timeout")
             val n = input.read(buf, 0, minOf(buf.size, left))
             if (n <= 0) break
             out.write(buf, 0, n)
@@ -209,6 +211,15 @@ object AiProbe {
             if (stop(out.toString("UTF-8"))) break
         }
         return out.toString("UTF-8")
+    }
+
+    /** Consumes the response headers so the body reader starts at the payload. */
+    private fun skipHeaders(input: InputStream) {
+        var lines = 0
+        while (lines++ < 120) {
+            val header = readLine(input) ?: break
+            if (header.isEmpty()) break
+        }
     }
 
     private fun cleanTitle(raw: String): String {
@@ -221,26 +232,41 @@ object AiProbe {
         return t.replace(Regex("\\s+"), " ").trim()
     }
 
+    /** IPv4 literal of the proxy answer, without sinkholes; null when the value is not usable. */
+    private fun proxyIp(value: String): String? {
+        val v = value.trim()
+        val parts = v.split('.')
+        if (parts.size != 4) return null
+        if (!parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && (p.toIntOrNull() ?: -1) in 0..255 }) return null
+        if (v == "0.0.0.0") return null
+        return v
+    }
+
     /**
      * Opens TLS to [ip]:443 with SNI=[host] (the proxy IP returned by Smart DNS), sends a GET and checks
      * the response: trace — 200 and exit country is not RU; title — 200 and page title contains [expect];
-     * status — any 2xx/3xx. TTFB is measured from connect start to the status line.
+     * status — any 2xx/3xx; reachable — any HTTP response at all after a completed TLS handshake
+     * (secondary API/CDN aliases answer 4xx for "/", their certificate and transport are what matter).
+     * TTFB is measured from connect start to the status line.
      */
     fun httpsProbe(host: String, ip: String, path: String, mode: String, expect: String, timeoutMs: Int = 8000): ProbeReply {
         val started = System.nanoTime()
         var socket: SSLSocket? = null
         try {
+            val cleanHost = AiLogic.cleanDomain(host) ?: throw IOException("некорректный probeHost")
+            val target = proxyIp(ip) ?: throw IOException("некорректный IP для HTTPS-пробы")
+            val bodyDeadline = System.currentTimeMillis() + maxOf(timeoutMs.toLong() * 3, 15_000L)
             val raw = SSLSocketFactory.getDefault().createSocket() as SSLSocket
             raw.soTimeout = timeoutMs
             val params = raw.sslParameters
-            params.serverNames = listOf(SNIHostName(host))
+            params.serverNames = listOf(SNIHostName(cleanHost))
             @Suppress("DEPRECATION")
             params.endpointIdentificationAlgorithm = null
             raw.sslParameters = params
-            raw.connect(InetSocketAddress(ip, 443), timeoutMs)
+            raw.connect(InetSocketAddress(target, 443), timeoutMs)
             socket = raw
             raw.startHandshake()
-            val req = "GET $path HTTP/1.1\r\nHost: $host\r\n" +
+            val req = "GET $path HTTP/1.1\r\nHost: $cleanHost\r\n" +
                 "User-Agent: Mozilla/5.0 (Linux; Android 15; Manka) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\r\n" +
                 "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n" +
                 "Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
@@ -251,20 +277,17 @@ object AiProbe {
             val statusLine = readLine(input) ?: throw IOException("no status line")
             val code = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: throw IOException("bad status: ${statusLine.take(40)}")
             val ttfb = (System.nanoTime() - started) / 1_000_000
-            // consume headers
-            var header = ""
-            var lines = 0
-            while (lines++ < 120) {
-                header = readLine(input) ?: break
-                if (header.isEmpty()) break
-            }
             return when (mode) {
+                // Secondary probe domains (API, CDN, auth aliases) do not share the main page's path: any
+                // HTTP response after a valid TLS handshake proves this provider edge serves the hostname.
+                "reachable" -> ProbeReply(true, ttfb)
                 "status" -> {
                     val ok = code in 200..399
                     ProbeReply(ok, ttfb, error = if (ok) "" else "HTTP $code")
                 }
                 "trace" -> {
-                    val body = readUntil(input, 4096) { false }
+                    skipHeaders(input)
+                    val body = readUntil(input, 4096, { false }, bodyDeadline)
                     val loc = Regex("""(?:^|\n)loc=([A-Za-z]{2})""").find(body)
                         ?.groupValues?.get(1)?.uppercase(Locale.US).orEmpty()
                     val ok = code == 200 && loc.isNotEmpty() && loc != "RU"
@@ -277,7 +300,8 @@ object AiProbe {
                 "title" -> {
                     // Gemini/Grok are large SPAs: the <title> sits around 0.84 MB into the page (after the
                     // inline scripts), so a small cap misclassified working DNS providers as "no title".
-                    val body = readUntil(input, 2 * 1024 * 1024) { it.contains("</title>", ignoreCase = true) }
+                    skipHeaders(input)
+                    val body = readUntil(input, 2 * 1024 * 1024, { it.contains("</title>", ignoreCase = true) }, bodyDeadline)
                     val title = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
                         .find(body)?.groupValues?.getOrNull(1)?.let(::cleanTitle).orEmpty()
                     val ok = code == 200 && (expect.isBlank() || title.contains(expect, ignoreCase = true))
@@ -287,7 +311,7 @@ object AiProbe {
                         else -> if (title.isEmpty()) "нет заголовка" else "заголовок: ${title.take(40)}"
                     })
                 }
-                else -> ProbeReply(false, ttfb, error = "неизвестный режим")
+                else -> ProbeReply(false, ttfb, error = "неизвестный режим проверки")
             }
         } catch (e: Exception) {
             return ProbeReply(false, (System.nanoTime() - started) / 1_000_000, error = e.message ?: e.javaClass.simpleName)

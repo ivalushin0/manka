@@ -1,11 +1,6 @@
 {
-  "version": 3,
+  "version": 4,
   "providers": [
-    {
-      "id": "geohide_us",
-      "name": "GeoHide US",
-      "doh": "https://us.geohide.ru/dns-query"
-    },
     {
       "id": "dagami",
       "name": "Dagami",
@@ -47,9 +42,39 @@
       "doh": "https://dns.magicdns.ru/dns-query"
     },
     {
-      "id": "geohide_eu",
-      "name": "GeoHide EU",
-      "doh": "https://eu.geohide.ru/dns-query"
+      "id": "magicinfo",
+      "name": "MagicInfo DNS",
+      "doh": "https://api.magicinfo.art/dns-query"
+    },
+    {
+      "id": "magicinfo_8443",
+      "name": "MagicInfo 8443",
+      "doh": "https://api.magicinfo.art:8443/dns-query"
+    },
+    {
+      "id": "dagami_luma",
+      "name": "Dagami Luma",
+      "doh": "https://luma.dagami.ru/dns-query"
+    },
+    {
+      "id": "lunemi",
+      "name": "Lunemi DNS",
+      "doh": "https://lunemi.ru/dns-query"
+    },
+    {
+      "id": "xrock_de",
+      "name": "Rock Black DNS (DE)",
+      "doh": "https://dns2.xrock.cc/dns-query"
+    },
+    {
+      "id": "weave",
+      "name": "Weave VPN DNS",
+      "doh": "https://dns.weavevpn.com/dns-query"
+    },
+    {
+      "id": "bezmezhau_sync",
+      "name": "Bezmezhau Sync",
+      "doh": "https://sync.bezmezhau.com/dns-query"
     },
     {
       "id": "zombiez",

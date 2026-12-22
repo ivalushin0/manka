@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "services": [
     {
       "id": "chatgpt",
@@ -8,11 +8,15 @@
       "default": true,
       "domains": [
         "chatgpt.com", "www.chatgpt.com", "ab.chatgpt.com", "ws.chatgpt.com", "realtime.chatgpt.com",
-        "codex-cloud-backend.chatgpt.com", "api.openai.com", "auth.openai.com", "auth0.openai.com",
-        "chat.openai.com", "platform.openai.com", "oaistatic.com", "cdn.oaistatic.com",
-        "persistent.oaistatic.com", "oaiusercontent.com", "files.oaiusercontent.com"
+        "webrtc.chatgpt.com", "operator.chatgpt.com", "sora.chatgpt.com", "codex-cloud-backend.chatgpt.com",
+        "api.openai.com", "auth.openai.com", "auth0.openai.com", "cdn.auth0.com",
+        "chat.openai.com", "android.chat.openai.com", "ios.chat.openai.com", "tcr9i.chat.openai.com",
+        "desktop.chat.openai.com", "platform.openai.com",
+        "openai.com", "www.openai.com", "cdn.openai.com", "videos.openai.com", "sora.com",
+        "android.apis.google.com", "oaistatic.com", "cdn.oaistatic.com", "persistent.oaistatic.com",
+        "oaiusercontent.com", "files.oaiusercontent.com"
       ],
-      "probeDomains": ["chatgpt.com", "api.openai.com", "cdn.oaistatic.com"],
+      "probeDomains": ["chatgpt.com", "api.openai.com", "auth.openai.com", "auth0.openai.com", "cdn.oaistatic.com"],
       "probeHost": "chatgpt.com",
       "probePath": "/cdn-cgi/trace",
       "probeMode": "trace",
@@ -25,15 +29,23 @@
       "default": true,
       "domains": [
         "gemini.google.com", "gemini.google", "bard.google.com", "makersuite.google.com", "ai.google.dev",
-        "generativelanguage.googleapis.com", "aistudio.google.com", "aisandbox-pa.googleapis.com",
-        "alkalimakersuite-pa.clients6.google.com", "alkalimakersuitepa.clients6.google.com",
-        "webchannel-alkalimakersuite-pa.clients6.google.com", "aitestkitchen.withgoogle.com",
-        "notebooklm-pa.googleapis.com", "notebooklm.google.com", "labs.google",
-        "jules.google.com", "stitch.withgoogle.com", "antigravity.google", "flow.google.com", "idx.google.com",
+        "ai.studio", "generativelanguage.googleapis.com", "generativeai.google", "aistudio.google.com",
+        "aisandbox-pa.googleapis.com", "aida.googleapis.com", "cloudaicompanion.googleapis.com",
+        "alkalicore-pa.clients6.google.com", "alkalimakersuite-pa.clients6.google.com",
+        "alkalimakersuitepa.clients6.google.com", "webchannel-alkalimakersuite-pa.clients6.google.com",
+        "geminiweb-pa.clients6.google.com", "geminiweb-pa.clients.google.com",
+        "appsgenaiserver-pa.clients6.google.com", "people-pa.clients6.google.com",
+        "signaler-pa.clients6.google.com", "waa-pa.clients6.google.com", "aitestkitchen.withgoogle.com",
+        "notebooklm-pa.googleapis.com", "notebooklm.googleapis.com", "notebooklm.google.com", "notebooklm.google",
+        "notebook-pa.googleapis.com", "notebook.googleapis.com", "notebook.google.com", "notebook.google",
+        "labs.google", "labs.google.com", "deepmind.com", "deepmind.google", "gemini.gstatic.com",
+        "jules.google.com", "jules.google", "stitch.withgoogle.com", "antigravity.google",
+        "antigravity-pa.googleapis.com", "antigravity.googleapis.com", "flow.google.com", "flow.google",
+        "flowmusic.app", "opal.google", "opal.google.com", "opal.withgoogle.com", "playground.google",
+        "appcatalyst.pa.googleapis.com", "developerprofiles-pa.googleapis.com", "idx.google.com",
         "cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com", "aicode.googleapis.com", "businessaicode.googleapis.com",
         "robinfrontend-pa.googleapis.com", "signaler-pa.googleapis.com", "subscriptionsfirstparty-pa.googleapis.com",
-        "proactivebackend-pa.googleapis.com", "jnn-pa.googleapis.com", "geller-pa.googleapis.com", "assistant-s3-pa.googleapis.com",
-        "geminiweb-pa.clients6.google.com", "appsgenaiserver-pa.clients6.google.com"
+        "proactivebackend-pa.googleapis.com", "jnn-pa.googleapis.com", "geller-pa.googleapis.com", "assistant-s3-pa.googleapis.com"
       ],
       "probeDomains": ["gemini.google.com", "robinfrontend-pa.googleapis.com", "signaler-pa.googleapis.com", "proactivebackend-pa.googleapis.com", "geminiweb-pa.clients6.google.com", "appsgenaiserver-pa.clients6.google.com", "generativelanguage.googleapis.com"],
       "probeHost": "gemini.google.com",
@@ -94,6 +106,34 @@
       ],
       "probeDomains": ["www.perplexity.ai", "api.perplexity.ai"],
       "probeHost": "www.perplexity.ai",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "vendor": "OpenRouter",
+      "default": false,
+      "domains": [
+        "openrouter.ai", "www.openrouter.ai"
+      ],
+      "probeDomains": ["openrouter.ai"],
+      "probeHost": "openrouter.ai",
+      "probePath": "/",
+      "probeMode": "status",
+      "expect": ""
+    },
+    {
+      "id": "qwen",
+      "name": "Qwen",
+      "vendor": "Alibaba",
+      "default": false,
+      "domains": [
+        "qwen.ai", "www.qwen.ai", "chat.qwen.ai", "qwenlm.ai", "www.qwenlm.ai", "chat.qwenlm.ai"
+      ],
+      "probeDomains": ["chat.qwen.ai", "chat.qwenlm.ai"],
+      "probeHost": "chat.qwen.ai",
       "probePath": "/",
       "probeMode": "status",
       "expect": ""
