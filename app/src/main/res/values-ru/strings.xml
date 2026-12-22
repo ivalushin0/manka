@@ -404,6 +404,8 @@
     <string name="notify_not_running">не запущен</string>
     <string name="notify_turn_off">Выключить</string>
     <string name="notify_turn_on">Включить</string>
+    <string name="notify_check">Проверить</string>
+    <string name="notify_check_rate">проверка %1$d%%</string>
     <!-- группы настроек и сводки -->
     <string name="settings_group_auto">Автоматизация</string>
     <string name="settings_group_app">Приложение</string>
@@ -613,7 +615,7 @@
     <string name="services_finding">Ищу домены…</string>
     <string name="services_nothing_found">Домены не найдены</string>
     <string name="services_found">Найдено хостов: %1$d, доменов: %2$d. Проверьте и при необходимости отредактируйте перед сохранением.</string>
-    <string name="services_partial">Результат неполный: живой HTML недоступен. Домены взяты из архива или пассивных источников DNS/CT.</string>
+    <string name="services_discovery_partial">Результат неполный: живой HTML недоступен. Домены взяты из архива или пассивных источников DNS/CT.</string>
     <string name="services_login_found">Найдены страницы входа: %1$s</string>
     <string name="services_sources">Источники: %1$s</string>
     <string name="services_targets">Проверочные URL (по одному в строке)</string>

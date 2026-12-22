@@ -406,6 +406,8 @@
     <string name="notify_not_running">not running</string>
     <string name="notify_turn_off">Turn off</string>
     <string name="notify_turn_on">Turn on</string>
+    <string name="notify_check">Check</string>
+    <string name="notify_check_rate">check %1$d%%</string>
     <!-- settings groups and summaries -->
     <string name="settings_group_auto">Automation</string>
     <string name="settings_group_app">App</string>
@@ -613,7 +615,7 @@
     <string name="services_finding">Scanning…</string>
     <string name="services_nothing_found">No domains found</string>
     <string name="services_found">Found %1$d hosts, %2$d domains. Review and edit them before saving.</string>
-    <string name="services_partial">Partial result: live HTML was unavailable. Domains come from an archive or passive DNS/CT sources.</string>
+    <string name="services_discovery_partial">Partial result: live HTML was unavailable. Domains come from an archive or passive DNS/CT sources.</string>
     <string name="services_login_found">Login pages found: %1$s</string>
     <string name="services_sources">Sources: %1$s</string>
     <string name="services_targets">Test URLs (one per line)</string>

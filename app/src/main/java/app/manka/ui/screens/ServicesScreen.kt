@@ -285,7 +285,7 @@ private fun ServiceDialog(initial: Service?, onDismiss: () -> Unit, onSave: (Str
                     error?.let { Hint(it, color = StatusColors.warn) }
                     found?.let { site ->
                         Hint(stringResource(R.string.services_found, site.hosts.size, site.domains.size))
-                        if (site.partial) Hint(stringResource(R.string.services_partial), color = StatusColors.warn)
+                        if (site.partial) Hint(stringResource(R.string.services_discovery_partial), color = StatusColors.warn)
                         if (site.loginUrls.isNotEmpty()) Hint(stringResource(R.string.services_login_found, site.loginUrls.joinToString(", ")))
                         if (site.sources.isNotEmpty()) Hint(stringResource(R.string.services_sources, site.sources.joinToString(", ")))
                     }
