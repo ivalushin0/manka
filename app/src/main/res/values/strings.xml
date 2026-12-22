@@ -619,4 +619,6 @@
     <string name="services_login_found">Login pages found: %1$s</string>
     <string name="services_sources">Sources: %1$s</string>
     <string name="services_targets">Test URLs (one per line)</string>
+    <string name="doctor_share">Share report</string>
+    <string name="doctor_share_subject">Manka diagnostics</string>
 </resources>

@@ -8,6 +8,8 @@ object LogSanitizer {
         Regex("""(?i)((?:password|passwd|secret|token|access[_-]?token|refresh[_-]?token|authorization|proxy[_-]?key|tgws[_-]?secret|api[_-]?key|private[_-]?key)\s*[=:]\s*)([^\s,;]+)""") to "$1<REDACTED>",
         Regex("""(?i)(Bearer\s+)([A-Za-z0-9._~+/=-]{8,})""") to "$1<REDACTED>",
         Regex("""(?i)(tgws\.secret\s*[:=]\s*)(\S+)""") to "$1<REDACTED>",
+        Regex("""(?i)(--secret\s+)(\S+)""") to "$1<REDACTED>",
+        Regex("""(?i)(--(?:password|token|key|auth)\s+)(\S+)""") to "$1<REDACTED>",
     )
 
     fun redact(text: String): String {

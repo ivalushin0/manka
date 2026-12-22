@@ -446,7 +446,7 @@ class Prefs(context: Context) {
     /** Device state and secrets that must not travel with a backup: install markers, update bookkeeping, the proxy key. */
     private fun backedUp(key: String) = !key.startsWith("kit_") && key !in setOf(
         "bundled_kits", "update_check", "module_update_pending", "store_check_time", "service_status", "service_status_time",
-        "last_check_time", "last_check_rate", "dns_v2", "proxy_key", "kits_compacted", "net_lists", "net_lists_time", "service_failed", "last_check_failed", "proxy_country",
+        "last_check_time", "last_check_rate", "dns_v2", "proxy_key", "tgws_secret", "kits_compacted", "net_lists", "net_lists_time", "service_failed", "last_check_failed", "proxy_country",
         "ai_state", "ai_catalog_services", "ai_catalog_providers", "ai_catalog_time",
     )
 

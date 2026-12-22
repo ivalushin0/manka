@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.manka.BuildConfig
 import app.manka.R
+import app.manka.core.DoctorExport
 import app.manka.core.Engine
 import app.manka.core.Module
 import app.manka.ui.Hint
@@ -237,6 +238,17 @@ fun DoctorScreen(vm: MainViewModel, onBack: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.doctor_report)) }
                 }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            runCatching { DoctorExport.share(context, prefs, status, probe) }
+                                .onSuccess { context.startActivity(it) }
+                                .onFailure { vm.say(it.message ?: it.javaClass.simpleName) }
+                        }
+                    },
+                    enabled = !checking,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.doctor_share)) }
             }
 
             SectionCard {

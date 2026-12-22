@@ -67,6 +67,9 @@ jobs:
       - name: Build native binaries
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          # Xray after v26.11.9 removed the legacy VLESS/Trojan/SS settings layout used by ProxyConfig.
+          # Keep the last validated version until the config generator is migrated and tested.
+          XRAY_TAG: v26.11.9
         run: bash scripts/build-natives.sh build/natives
 
       - name: Version

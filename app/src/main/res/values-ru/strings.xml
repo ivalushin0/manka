@@ -619,4 +619,6 @@
     <string name="services_login_found">Найдены страницы входа: %1$s</string>
     <string name="services_sources">Источники: %1$s</string>
     <string name="services_targets">Проверочные URL (по одному в строке)</string>
+    <string name="doctor_share">Поделиться отчётом</string>
+    <string name="doctor_share_subject">Диагностика Manka</string>
 </resources>

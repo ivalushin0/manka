@@ -80,6 +80,25 @@ class SettingsRecoveryTest {
     }
 
     @Test
+    fun exportedDiagnosticsHideProxyKeysAndTelegramSecrets() {
+        val raw = """{"proxy_key":"proxy_key as typed by user","tgws_secret":"0123456789abcdef"}}}"""
+        val out = app.manka.core.LogSanitizer.redact("""vless://uuid@host:443?security=reality&secret=topsecret --secret 69b24c279d523b5b87c213a6ee646c6d""")
+        assertFalse(out.contains("uuid@host"))
+        assertFalse(out.contains("topsecret"))
+        assertFalse(out.contains("69b24c279d523b5b87c213a6ee646c6d"))
+        assertTrue(out.contains("<REDACTED>"))
+        val cfg = app.manka.core.LogSanitizer.redactSettings(raw, listOf("0123456789abcdef"))
+        assertFalse(cfg.contains("0123456789abcdef"))
+        // Unbacked device state, proxy key and Telegram secret must never enter last-good/manual backups.
+        val prefsSource = java.io.File("src/main/java/app/manka/core/Prefs.kt").takeIf { it.isFile }
+            ?: java.io.File("app/src/main/java/app/manka/core/Prefs.kt")
+        val text = prefsSource.readText()
+        val backed = text.substringAfter("private fun backedUp").substringBefore("private fun newSecret")
+        assertTrue("\"proxy_key\"" in backed)
+        assertTrue("\"tgws_secret\"" in backed)
+    }
+
+    @Test
     fun onlyHealthyNonPendingStateMayPromoteLastGoodCopy() {
         // Mirrors Backup.saveLastGood's gate: no automatic promotion while recovery is pending.
         fun maySave(pending: Boolean, forced: Boolean) = !pending || forced

@@ -672,3 +672,77 @@ DNS компьютера владельца при этой работе не н
   ответа Gemini; выбор остался MagicDNS. Скриншот `docs/design/_ai_final_112_auto.png`. После проверки итоговый
   `state=checkedAt 21:56`, `ai_overrides` пуст, режим включён, Xray выключен. До этой проверки ветка в `main`
   не сливалась, `latest` не обновлялся; финальная публикация и установка сборки `main` — ниже/в итоговом ответе.
+
+## 2026-12-22 — паритет с Manka-UI v0.16–0.17 (ветка `feature/desktop-parity-016`)
+
+Сверялись исходники тега `v0.16.0` (`29a9704`) и актуального удалённого `v0.17.1` (`d7ae961`); они
+извлечены только для чтения во временную папку. Рабочая копия `D:\Dev\Manka-UI` оставалась старой и не
+изменялась. Android-совместимость и P0-функции сделаны в `app.manka.*`; Windows-only WARP/PAC/NRPT-сервис
+в Android не переносились.
+
+### P0 — сделано в коде
+
+- **AI Smart DNS = desktop.** Встроенные `res/raw` и зеркала `net/` совпадают с
+  `crates/manka-core/assets` обеих версий: services v2 (15, добавлены OpenRouter/Qwen, Gemini 63 домена,
+  ChatGPT 30), providers v4 (16, MagicInfo 443/8443, Dagami Luma/Lunemi/Weave/Bezmezhau Sync). Zombiez
+  остаётся `skipServices=["gemini"]`, MagicDNS для Gemini сохранён. Кэш старой версии не перекрывает новые
+  встроенные каталоги, refresh не откатывает версию. `AiState.checkVersion=5`; несовпавший/старый снимок
+  не даёт правил и не выбирает провайдера. `isAuthDomain`/`probeDomains` по правилам desktop, вторичные
+  API/CDN/auth-хосты проверяются по TLS/HTTPS через выданные IP (auth — HTTP 2xx/3xx, alias — любой
+  HTTP-ответ); провал любого alias дисквалифицирует провайдера. Добавлены `reachable` и дедлайн тела.
+- **Сброс DNS-кэша.** `DnsCacheReset` после успешного применения изменившихся AI-правил находит активные
+  netId в `dumpsys connectivity`, проверяет числовые id и вызывает `ndc resolver flushnet <id>` с
+  таймаутом; ошибка/отсутствие команды — no-op и запись в `files/results/ai-dns-flush.log` + logcat.
+  Правила не сбрасываются, если AI выключен или Module.start не usable.
+- **Повреждённые настройки.** До открытия SharedPreferences проверяется сырой `shared_prefs/manka.xml`
+  (DOM XML + схема типов). Повреждённый/типизированно неверный файл переносится в
+  `files/backup/settings.corrupt-<timestamp>.xml`; обычные записи заблокированы (GuardedSharedPreferences),
+  init-миграции и оба Worker не работают до решения. Здоровая копия пишется атомарно в
+  `files/backup/settings.last-good.json` без `proxy_key`, `tgws_secret` и прочих небэкапируемых ключей.
+  Диалог: «Восстановить» (строгий parse format=1 → существующий Backup.import → apply) или «Сбросить»
+  только после подтверждения → чистые defaults → apply. Ручной backup/restore остаётся.
+- **Поиск доменов.** `autoselect/SiteDiscovery.kt`: прямой HTML до 2.5 МБ, скрипты/стили/iframe/формы,
+  same-site API из inline-скриптов, login/SSO/captcha-хосты, фильтрация рекламы/трекеров/schema/w3,
+  apex/registrable с учётом co.uk и shared hosting, дедупликация/лимиты. При недоступности — Wayback
+  (снимок помечается `partial=true`, sources содержат archive/login/scripts/dns/ct); при почти пустой
+  странице/провале — Cert Spotter и HackerTarget. В диалоге нового сервиса есть URL и «Найти домены»,
+  индикатор, ошибка, найденные hosts/domains/login/partial/sources, редактируемые домены и проверочные
+  URL; ручной ввод сохранён. Пользовательские URL теперь сохраняются четвёртым полем формата
+  `Services.parseCustom` (старые три поля читаются как раньше), `Targets.forService` использует их.
+- **Проверка hostlist.** `core/HostlistCheck.kt` + `HostlistCheckStore`: равномерные 500 или все,
+  includeExcluded, дедупликация/комментарии/^-маркеры, инвалидные IP отбрасываются, параллельность с
+  ошибками `dns/timeout/tls/connect/network`, отмена, отчёт `hostlist-check.json`. В настройках
+  «Проверка списка доменов»: быстрая/полная, прогресс, стоп, скрыть DNS-сбои, «В сервис» открывает
+  создание кастомного сервиса с доменом. При активном автоподборе старт отклоняется.
+- **Целостность обновлений.** `version.json` теперь публикует `apkSha256`/`moduleSha256`; Updater
+  считает SHA-256 APK потоково при загрузке, Module проверяет полный module zip перед ksud/magisk;
+  старый манифест без digest отвергается с понятной ошибкой, несовпадение удаляет временный файл.
+  Встроенный в подписанный APK arm64-модуль не сравнивается с digest полного релизного zip.
+- **Тесты/CI.** Добавлены `DnsCacheResetTest`, `UpdateIntegrityTest`, `SettingsRecoveryTest`,
+  `HostlistCheckTest`, `SiteDiscoveryTest`, расширен `AiLogicTest`; все имена включены в workflow.
+  Сборка через `workflow_dispatch` ветки: ошибки ресурсов/типов/логики, найденные CI, исправлялись
+  отдельными коммитами. Итог финального прогона — в сообщении пользователю.
+
+### P1 — что уже подготовлено и что осталось
+
+- Добавлены чистые модули `IpBlockDiagnoser/IpBlockProbe` (TCP открыт, TLS/HTTP не завершён → IP-блок;
+  здоровый TLS/HTTP отменяет вердикт) и `AppProfiles` (пакет → сервис/Telegram/AI/Xray/browser/unknown)
+  с тестами. **В UI пока не подключены:** диагностика IP-блока и вкладка установленных приложений в
+  `AppsScreen` требуют отдельной интеграции, чтобы не сломать текущие списки UID.
+- Постоянное уведомление расширено: движок/активная стратегия, сеть, последний процент HealthWorker,
+  Telegram и действие «Проверить» (разовый `HealthWorker` в `health_now`, период не меняется). Плитка
+  уже обновляла подпись через `onStartListening`. Doctor получил «Поделиться отчётом»:
+  `cache/exports/manka-diagnostics.txt` через FileProvider, логи/настройки проходят redaction
+  (`--secret`, URL-ключи, заголовки авторизации; Backup исключает tgws_secret и proxy_key).
+- `Targets.general` больше не дублирует `www.facebook.com` (он в группе facebook). `open-design.ai`
+  без живой проверки на мобильной сети не добавляли.
+- README переписан под фактический функционал. Сознательно оставлена тёмная фирменная тема;
+  полная украинская локализация, светлая Clay-тема, установленные приложения и живое отображение
+  IP-блока в автоподборе **не сделаны** в этом этапе. Существующие root/iptables-функции не удалялись.
+
+### Что проверено и что нет
+
+- CI: компиляция release Kotlin, JVM-тесты и сборка артефакта; только по логам CI можно утверждать
+  прохождение unit/сборки. Живая установка нового APK поверх 114, сохранность реальных пользовательских
+  настроек, реальный вызов `ndc` после AI-смены, отображение recovery-диалога, discovery на боевых
+  сайтах, длинная полная проверка hostlist и шаринг Doctor на устройстве в этом этапе **не проверялись**.
