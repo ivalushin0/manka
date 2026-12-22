@@ -269,9 +269,17 @@ class Applier(
         if (!r.ok) throw java.io.IOException(r.out.lines().lastOrNull { it.isNotBlank() } ?: "cannot write the configuration")
     }
 
-    /** nfqws refuses to start when a referenced hostlist is missing. */
-    private fun excludeListScript() =
-        "[ -f ${Paths.EXCLUDE_LIST} ] || { mkdir -p ${Paths.LISTS}; cat ${Root.q(tmp("exclude.txt", DEFAULT_EXCLUDE).absolutePath)} > ${Paths.EXCLUDE_LIST}; }"
+    /**
+     * nfqws refuses to start when a referenced hostlist is missing. Existing installs keep their
+     * additions, but locally accessible Russian sites added in later builds are merged in once.
+     */
+    private fun excludeListScript(): String = buildString {
+        append("[ -f ${Paths.EXCLUDE_LIST} ] || { mkdir -p ${Paths.LISTS}; cat ${Root.q(tmp("exclude.txt", DEFAULT_EXCLUDE).absolutePath)} > ${Paths.EXCLUDE_LIST}; }; ")
+        // habr.com is reachable directly in Russia; the aggressive general bypass broke its TLS.
+        for (host in listOf("habr.com", "habr.ru")) {
+            append("grep -qxF ${Root.q(host)} ${Paths.EXCLUDE_LIST} || echo ${Root.q(host)} >> ${Paths.EXCLUDE_LIST}; ")
+        }
+    }
 
     suspend fun writeTestArgs(args: List<String>): String {
         val dest = "${Paths.ARGS}/test.args"
@@ -305,6 +313,7 @@ class Applier(
             "vtb.ru", "alfabank.ru", "gazprombank.ru", "raiffeisen.ru", "psbank.ru", "sovcombank.ru",
             "yandex.ru", "ya.ru", "yandex.net", "yastatic.net", "vk.com", "vk.ru", "userapi.com", "vkuser.net",
             "mail.ru", "ok.ru", "ozon.ru", "wildberries.ru", "wb.ru", "avito.ru", "rzd.ru", "kinopoisk.ru",
+            "habr.com", "habr.ru",
         ).joinToString("\n", postfix = "\n")
     }
 }

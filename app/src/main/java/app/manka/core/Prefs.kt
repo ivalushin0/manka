@@ -30,6 +30,16 @@ class Prefs(context: Context) {
     init {
         sp.registerOnSharedPreferenceChangeListener(listener)
         if (!recoveryPending) {
+            // Google Play/GMS sustain long downloads and keep-alive connections over IPv4/IPv6.
+            // Applying an aggressive DPI strategy to their TLS made Finsky stall with ERR_TIMED_OUT;
+            // they are already reachable, so exclude them from the bypass once (user may change it).
+            if (!sp.getBoolean("direct_google_v1", false)) {
+                val current = sp.getStringSet("excluded", null) ?: emptySet()
+                sp.edit {
+                    putStringSet("excluded", current + DEFAULT_DIRECT_PACKAGES)
+                    putBoolean("direct_google_v1", true)
+                }
+            }
             // plain DNS to public servers is intercepted by some ISPs: the presets became DNS-over-HTTPS
             if (!sp.getBoolean("dns_v2", false)) {
                 val old = sp.getString("dns_server", null)
@@ -353,7 +363,7 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("apps_only", false)
         set(v) = sp.edit { putBoolean("apps_only", v) }
     var excludedPackages: Set<String>
-        get() = sp.getStringSet("excluded", emptySet()) ?: emptySet()
+        get() = sp.getStringSet("excluded", null) ?: DEFAULT_DIRECT_PACKAGES
         set(v) = sp.edit { putStringSet("excluded", v) }
     /** DNS while bypass is on: "" = system, "doh:<provider>" (see Applier.DOH) or a plain IPv4 server. */
     var dnsServer: String
@@ -512,6 +522,11 @@ class Prefs(context: Context) {
          * Google app (Assistant / Gemini), the Gemini app and the watch companions: a watch on
          * Bluetooth goes online through them (Gemini on a Galaxy Watch6 was seen doing so).
          */
+        /** Reachable system Google components that must bypass the aggressive DPI engine. */
+        val DEFAULT_DIRECT_PACKAGES = setOf(
+            "com.android.vending", "com.google.android.gms", "com.google.android.gsf",
+        )
+
         val DEFAULT_PROXY_APPS = setOf(
             "com.google.android.googlequicksearchbox", "com.google.android.apps.bard",
             "com.samsung.wearable.watch4plugin", "com.samsung.wearable.watch5plugin",
