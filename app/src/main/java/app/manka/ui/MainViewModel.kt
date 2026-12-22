@@ -124,9 +124,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val s = _status.value
             // First visit to mobile / a particular SSID inherits the wifi configuration. Its provider
             // results cannot be inherited, so when auto-check is on, measure this network right away.
-            if (aiProfileChanged && s.usable && prefs.enabled && prefs.aiEnabled && prefs.aiAutoCheck &&
-                !app.ai.readState().isCurrent()
-            ) aiCheck()
+            if (aiProfileChanged && s.usable && prefs.enabled) {
+                if (prefs.aiEnabled && prefs.aiAutoCheck && !app.ai.readState().isCurrent()) aiCheck()
+                else if (prefs.enabled) apply() // rewrite per-network rule files for the newly active profile
+            }
             if (s.values["testing"] == "1" && !autoSelector.busy) {
                 // a killed app leaves the module in test mode: the main engine stays stopped, so every
                 // other app loses the bypass until someone opens Manka again
