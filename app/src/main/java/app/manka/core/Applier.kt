@@ -152,6 +152,8 @@ class Applier(
     private var appliedAiRules: String? = null
 
     suspend fun apply(): ModuleStatus = lock.withLock {
+        // Corrupt settings are read-only until the explicit recovery decision; never apply defaults over them.
+        if (prefs.recoveryPending) return@withLock Module.status()
         refreshListsOnly()
         writeConfigLocked()
         val status = Module.start()
@@ -201,7 +203,7 @@ class Applier(
 
     fun profileKeys(): List<String> = listOf(Profiles.WIFI, Profiles.MOBILE) + prefs.knownWifi.keys.sorted()
 
-    suspend fun writeConfig() = lock.withLock { refreshListsOnly(); writeConfigLocked() }
+    suspend fun writeConfig() = lock.withLock { if (!prefs.recoveryPending) { refreshListsOnly(); writeConfigLocked() } }
 
     private suspend fun writeConfigLocked() {
         presets.awaitLoaded()

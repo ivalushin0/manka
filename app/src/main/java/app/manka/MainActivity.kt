@@ -70,6 +70,7 @@ import androidx.navigation.navArgument
 import app.manka.core.Engine
 import app.manka.ui.LocalBottomContentPadding
 import app.manka.ui.MainViewModel
+import app.manka.ui.SettingsRecoveryDialog
 import app.manka.ui.screens.AiScreen
 import app.manka.ui.screens.AppsScreen
 import app.manka.ui.screens.AutoSelectScreen
@@ -216,6 +217,7 @@ private fun MankaNav(vm: MainViewModel) {
             }
         }
     }
+    SettingsRecoveryDialog(vm)
 }
 
 @Composable

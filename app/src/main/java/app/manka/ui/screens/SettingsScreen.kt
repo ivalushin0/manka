@@ -393,6 +393,12 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                 icon = Icons.Filled.Restore,
             ) { BackupContent(vm) }
 
+            FoldCard(
+                title = stringResource(R.string.hostlist_title),
+                summary = stringResource(R.string.hostlist_summary),
+                icon = Icons.Filled.Dns,
+            ) { app.manka.ui.HostlistCheckContent(vm) }
+
             if (Build.VERSION.SDK_INT >= 33) {
                 val lm = context.getSystemService(LocaleManager::class.java)
                 val current = lm.applicationLocales.toLanguageTags()

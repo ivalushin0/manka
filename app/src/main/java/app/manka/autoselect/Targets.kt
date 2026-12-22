@@ -127,5 +127,6 @@ object Targets {
      */
     fun forService(service: Service): List<String> =
         groups.filter { it.id in service.targetGroups }.flatMap { it.urls }
+            .ifEmpty { Services.cleanTargets(service.targets) }
             .ifEmpty { service.domains.take(6).map { "https://$it/" } }
 }

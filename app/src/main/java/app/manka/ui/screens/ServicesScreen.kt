@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
@@ -28,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import app.manka.R
+import app.manka.autoselect.DiscoveredSite
+import app.manka.autoselect.SiteDiscovery
 import app.manka.core.Engine
 import app.manka.core.Service
 import app.manka.core.Services
@@ -48,6 +53,7 @@ import app.manka.ui.ScreenScaffold
 import app.manka.ui.SectionCard
 import app.manka.ui.StatusColors
 import app.manka.ui.StatusPill
+import kotlinx.coroutines.launch
 
 /**
  * Own strategy for every app or site, as in the desktop build: a service is a domain hostlist with
@@ -113,7 +119,7 @@ fun ServicesScreen(vm: MainViewModel, nav: NavHostController) {
         ServiceDialog(
             initial = initial,
             onDismiss = { adding = false; editing = null },
-            onSave = { title, domains -> vm.saveCustomService(initial?.id, title, domains) },
+            onSave = { title, domains, targets -> vm.saveCustomService(initial?.id, title, domains, targets) },
         )
     }
 
@@ -219,18 +225,71 @@ private fun ServiceCard(
     }
 }
 
-/** Name and domains of a user service; the domains are normalised by the view model. */
+/**
+ * Name and domains of a user service; the domains are normalised by the view model. For a new
+ * service the URL can be scanned first (direct page, archive, scripts and passive DNS/CT); the
+ * manual name + domains fields remain available as a fallback without network.
+ */
 @Composable
-private fun ServiceDialog(initial: Service?, onDismiss: () -> Unit, onSave: (String, String) -> Boolean) {
+private fun ServiceDialog(initial: Service?, onDismiss: () -> Unit, onSave: (String, String, List<String>) -> Boolean) {
     var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
     var domains by remember(initial) { mutableStateOf(initial?.domains?.joinToString("\n").orEmpty()) }
+    var url by remember(initial) { mutableStateOf("") }
+    var finding by remember(initial) { mutableStateOf(false) }
+    var found by remember(initial) { mutableStateOf<DiscoveredSite?>(null) }
+    var error by remember(initial) { mutableStateOf<String?>(null) }
+    var targetsText by remember(initial) { mutableStateOf(initial?.targets?.joinToString("\n").orEmpty()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     val parsed = Services.parseDomains(domains)
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!finding) onDismiss() },
         title = { Text(stringResource(if (initial == null) R.string.services_add else R.string.services_edit)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (initial == null) {
+                    OutlinedTextField(
+                        value = url, onValueChange = { url = it; error = null }, singleLine = true,
+                        label = { Text(stringResource(R.string.services_find_url)) },
+                        placeholder = { Text("https://example.com/") }, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (finding || url.isBlank()) return@OutlinedButton
+                            finding = true
+                            error = null
+                            scope.launch {
+                                SiteDiscovery().discover(url.trim()).onSuccess { site ->
+                                    found = site
+                                    if (site.domains.isEmpty()) {
+                                        error = context.getString(R.string.services_nothing_found)
+                                    } else {
+                                        if (title.isBlank()) title = site.title.ifBlank { site.hosts.firstOrNull().orEmpty().removePrefix("www.") }
+                                        domains = site.domains.joinToString("\n")
+                                        targetsText = site.targets.joinToString("\n")
+                                    }
+                                }.onFailure { error = it.message ?: it.javaClass.simpleName }
+                                finding = false
+                            }
+                        },
+                        enabled = !finding && url.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (finding) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.size(8.dp))
+                        }
+                        Text(stringResource(if (finding) R.string.services_finding else R.string.services_find))
+                    }
+                    error?.let { Hint(it, color = StatusColors.warn) }
+                    found?.let { site ->
+                        Hint(stringResource(R.string.services_found, site.hosts.size, site.domains.size))
+                        if (site.partial) Hint(stringResource(R.string.services_partial), color = StatusColors.warn)
+                        if (site.loginUrls.isNotEmpty()) Hint(stringResource(R.string.services_login_found, site.loginUrls.joinToString(", ")))
+                        if (site.sources.isNotEmpty()) Hint(stringResource(R.string.services_sources, site.sources.joinToString(", ")))
+                    }
+                }
                 OutlinedTextField(
                     value = title, onValueChange = { title = it }, singleLine = true,
                     label = { Text(stringResource(R.string.services_name)) }, modifier = Modifier.fillMaxWidth(),
@@ -239,17 +298,26 @@ private fun ServiceDialog(initial: Service?, onDismiss: () -> Unit, onSave: (Str
                     value = domains, onValueChange = { domains = it }, minLines = 4, maxLines = 8,
                     label = { Text(stringResource(R.string.services_domains)) }, modifier = Modifier.fillMaxWidth(),
                 )
+                if (found != null) {
+                    OutlinedTextField(
+                        value = targetsText, onValueChange = { targetsText = it }, minLines = 2, maxLines = 5,
+                        label = { Text(stringResource(R.string.services_targets)) }, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Hint(stringResource(R.string.services_domains_hint))
                 Hint(stringResource(R.string.services_domains_count, parsed.size))
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { if (onSave(title, domains)) onDismiss() },
-                enabled = title.isNotBlank() && parsed.isNotEmpty(),
+                onClick = {
+                    val targets = Services.cleanTargets(targetsText.lines())
+                    if (onSave(title, domains, targets)) onDismiss()
+                },
+                enabled = !finding && title.isNotBlank() && parsed.isNotEmpty(),
             ) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !finding) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

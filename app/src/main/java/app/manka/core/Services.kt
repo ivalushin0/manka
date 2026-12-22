@@ -13,6 +13,8 @@ data class Service(
     val targetGroups: List<String>,
     /** Keep hostname-less UDP profiles (voice) of the service strategy. */
     val keepVoice: Boolean = false,
+    /** User-discovered HTTP(S) targets; when empty a custom service checks roots of its domains. */
+    val targets: List<String> = emptyList(),
 )
 
 object Services {
@@ -92,13 +94,20 @@ object Services {
         val title = parts[1].trim()
         val domains = parts[2].split(',').map(::normalizeDomain).filter { it.isNotEmpty() }.distinct()
         if (!id.startsWith(CUSTOM) || title.isEmpty() || domains.isEmpty()) null
-        else Service(id, title, domains, emptyList())
+        else Service(id, title, domains, emptyList(), targets = if (parts.size >= 4) cleanTargets(parts[3].split(' ')) else emptyList())
     }.distinctBy { it.id }.toList()
+
+    /** Keeps only bounded http(s) targets, de-duplicated in input order. */
+    fun cleanTargets(raw: List<String>): List<String> = raw.asSequence()
+        .map { it.trim() }
+        .filter { it.length in 8..500 && (it.startsWith("https://") || it.startsWith("http://")) && ' ' !in it && '\t' !in it && '\n' !in it }
+        .distinct().take(40).toList()
 
     fun serializeCustom(services: List<Service>): String = services
         .filter { it.id.startsWith(CUSTOM) && it.title.isNotBlank() && it.domains.isNotEmpty() }
         .joinToString("\n") { s ->
-            s.id + "\t" + s.title.replace('\t', ' ').replace('\n', ' ') + "\t" + s.domains.joinToString(",")
+            val base = s.id + "\t" + s.title.replace('\t', ' ').replace('\n', ' ') + "\t" + s.domains.joinToString(",")
+            if (s.targets.isEmpty()) base else base + "\t" + cleanTargets(s.targets).joinToString(" ")
         }
 
     /** "https://www.Example.com/path" -> "example.com"; "" when the input is not a host name. */

@@ -16,6 +16,7 @@ import app.manka.core.ModuleStatus
 import app.manka.core.Profiles
 import app.manka.core.Service
 import app.manka.core.Services
+import app.manka.core.SettingsRecovery
 import app.manka.core.StatusNotifier
 import app.manka.core.Updater
 import app.manka.work.AiCheckWorker
@@ -247,6 +248,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- backup
+    /** Explicit recovery action after the corruption banner: restore a validated last-good backup. */
+    fun recoverSettingsFromBackup() {
+        if (!prefs.recoveryPending) return
+        app.appScope.launch {
+            val error = runCatching { SettingsRecovery.restoreLastGood(app, prefs, presets) }.getOrElse { it.message ?: it.javaClass.simpleName }
+            if (error != null) {
+                say(error)
+                return@launch
+            }
+            prefs.completeRecovery()
+            app.ai.reloadCatalog()
+            HealthWorker.schedule(app, prefs)
+            AiCheckWorker.schedule(app, prefs)
+            runCatching { app.applier.apply() }
+            _status.value = Module.status()
+            StatusNotifier.update(app, _status.value)
+            say(R.string.recovery_restored)
+        }
+    }
+
+    /** Explicit Reset after confirmation: clean defaults, then apply them like a normal settings change. */
+    fun resetCorruptedSettings() {
+        if (!prefs.recoveryPending) return
+        app.appScope.launch {
+            prefs.resetCorruptedToDefaults()
+            app.ai.reloadCatalog()
+            HealthWorker.schedule(app, prefs)
+            AiCheckWorker.schedule(app, prefs)
+            runCatching { app.applier.apply() }
+            _status.value = Module.status()
+            StatusNotifier.update(app, _status.value)
+            say(R.string.recovery_reset_done)
+        }
+    }
+
     fun exportBackup(uri: Uri) = op {
         val text = Backup.export(app, prefs)
         withContext(Dispatchers.IO) {
@@ -373,17 +409,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val checkingService: StateFlow<String?> = _checkingService
 
     /** Adds a user service or updates an existing one; false when the input is not usable. */
-    fun saveCustomService(id: String?, title: String, domainsText: String): Boolean {
+    fun saveCustomService(id: String?, title: String, domainsText: String, targets: List<String>? = null): Boolean {
         val domains = Services.parseDomains(domainsText)
         val name = title.trim()
         if (name.isEmpty() || domains.isEmpty()) return false
         val own = prefs.services.filter { Services.isCustom(it) }.toMutableList()
         val index = own.indexOfFirst { it.id == id }
+        val savedTargets = if (targets == null && index >= 0) own[index].targets else Services.cleanTargets(targets.orEmpty())
         val service = Service(
             id = if (index >= 0) own[index].id else Services.newCustomId(),
             title = name.take(40),
             domains = domains,
             targetGroups = emptyList(),
+            targets = savedTargets,
         )
         if (index >= 0) own[index] = service else own += service
         prefs.customServices = Services.serializeCustom(own)

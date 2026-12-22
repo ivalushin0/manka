@@ -40,6 +40,7 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val app = MankaApp.of(applicationContext)
         val prefs = app.prefs
+        if (prefs.recoveryPending) return Result.success()
         if (!prefs.enabled && !prefs.tgws) return Result.success()
         // an auto selection has the bypass in test mode: nothing to check or repair now
         if (app.autoSelector.busy) return Result.success()

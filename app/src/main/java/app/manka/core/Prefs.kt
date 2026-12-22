@@ -9,26 +9,64 @@ import java.security.SecureRandom
 
 /** App settings. [version] ticks on every change so Compose can observe it. */
 class Prefs(context: Context) {
-    private val sp: SharedPreferences = context.getSharedPreferences("manka", Context.MODE_PRIVATE)
+    private val applicationContext: Context = context.applicationContext ?: context
+    /** Inspect and quarantine the raw XML before the framework can reset a corrupt file to defaults. */
+    private val recovery = SettingsRecovery.inspectAndQuarantine(applicationContext)
+    private val blocked = java.util.concurrent.atomic.AtomicBoolean(recovery.corrupt)
+    private val guarded = GuardedSharedPreferences(
+        applicationContext.getSharedPreferences(SettingsSchema.PREFS_NAME, Context.MODE_PRIVATE), blocked,
+    )
+    private val sp: SharedPreferences = guarded
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
+
+    /** True after a damaged file was found until the user explicitly restores or resets settings. */
+    val recoveryPending: Boolean get() = blocked.get()
+    val recoveryReason: String get() = recovery.reason
+    val recoverySnapshot: String? get() = recovery.snapshot?.absolutePath
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> _version.value++ }
 
     init {
         sp.registerOnSharedPreferenceChangeListener(listener)
-        // plain DNS to public servers is intercepted by some ISPs: the presets became DNS-over-HTTPS
-        if (!sp.getBoolean("dns_v2", false)) {
-            val old = sp.getString("dns_server", null)
-            sp.edit {
-                when (old) {
-                    "8.8.8.8" -> putString("dns_server", "doh:google")
-                    "1.1.1.1" -> putString("dns_server", "doh:cloudflare")
-                    "9.9.9.9" -> putString("dns_server", "doh:quad9")
+        if (!recoveryPending) {
+            // plain DNS to public servers is intercepted by some ISPs: the presets became DNS-over-HTTPS
+            if (!sp.getBoolean("dns_v2", false)) {
+                val old = sp.getString("dns_server", null)
+                sp.edit {
+                    when (old) {
+                        "8.8.8.8" -> putString("dns_server", "doh:google")
+                        "1.1.1.1" -> putString("dns_server", "doh:cloudflare")
+                        "9.9.9.9" -> putString("dns_server", "doh:quad9")
+                    }
+                    putBoolean("dns_v2", true)
                 }
-                putBoolean("dns_v2", true)
             }
+            // A healthy read + completed migration is the only automatic moment the good copy is promoted.
+            runCatching { Backup.saveLastGood(applicationContext, this) }
         }
+    }
+
+    fun touch() {
+        _version.value = _version.value + 1
+    }
+
+    /** Explicitly accepts the restored settings: unlock writes and promote the now-healthy copy. */
+    fun completeRecovery() {
+        blocked.set(false)
+        touch()
+        runCatching { Backup.saveLastGood(applicationContext, this, force = true) }
+    }
+
+    /** Explicit Reset after confirmation: journaled clean defaults replace damaged in-memory values. */
+    fun resetCorruptedToDefaults() {
+        guarded.privileged {
+            clear()
+            putBoolean("dns_v2", true)
+        }
+        blocked.set(false)
+        touch()
+        runCatching { Backup.saveLastGood(applicationContext, this, force = true) }
     }
 
     private fun str(key: String, def: String) = sp.getString(key, def) ?: def
@@ -349,20 +387,24 @@ class Prefs(context: Context) {
     /** Every setting with its type, for the backup file. */
     fun exportAll(): Map<String, Any?> = sp.all.filterKeys { backedUp(it) }
 
-    fun importAll(values: Map<String, Any?>) = sp.edit {
-        sp.all.keys.filter { backedUp(it) }.forEach { remove(it) }
-        values.forEach { (k, v) ->
-            if (!backedUp(k)) return@forEach
-            @Suppress("UNCHECKED_CAST")
-            when (v) {
-                is Boolean -> putBoolean(k, v)
-                is Int -> putInt(k, v)
-                is Long -> putLong(k, v)
-                is Float -> putFloat(k, v)
-                is String -> putString(k, v)
-                is Set<*> -> putStringSet(k, (v as Set<Any?>).map { it.toString() }.toSet())
+    fun importAll(values: Map<String, Any?>) {
+        val recovering = recoveryPending
+        guarded.privileged {
+            if (recovering) clear() else sp.all.keys.filter { backedUp(it) }.forEach { remove(it) }
+            values.forEach { (k, v) ->
+                if (!backedUp(k)) return@forEach
+                @Suppress("UNCHECKED_CAST")
+                when (v) {
+                    is Boolean -> putBoolean(k, v)
+                    is Int -> putInt(k, v)
+                    is Long -> putLong(k, v)
+                    is Float -> putFloat(k, v)
+                    is String -> putString(k, v)
+                    is Set<*> -> putStringSet(k, (v as Set<Any?>).map { it.toString() }.toSet())
+                }
             }
         }
+        touch()
     }
 
     // ---- self update

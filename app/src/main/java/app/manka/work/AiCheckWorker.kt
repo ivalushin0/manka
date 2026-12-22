@@ -22,6 +22,7 @@ class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val app = MankaApp.of(applicationContext)
         val prefs = app.prefs
+        if (prefs.recoveryPending) return Result.success()
         if (!prefs.aiEnabled || !prefs.aiAutoCheck || !prefs.enabled) return Result.success()
         val status = Module.status()
         if (!status.usable || status.values["testing"] == "1") return Result.success()

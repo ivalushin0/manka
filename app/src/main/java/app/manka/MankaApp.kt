@@ -46,8 +46,11 @@ class MankaApp : Application() {
         store = StoreRepository(this, prefs, presets)
         autoSelector = AutoSelector(this, prefs, presets, applier, AutoHistory(this))
         createChannels()
-        HealthWorker.schedule(this, prefs)
-        AiCheckWorker.schedule(this, prefs)
+        // While recovery is pending no automatic work may read/write settings or apply defaults.
+        if (!prefs.recoveryPending) {
+            HealthWorker.schedule(this, prefs)
+            AiCheckWorker.schedule(this, prefs)
+        }
     }
 
     private fun createChannels() {
