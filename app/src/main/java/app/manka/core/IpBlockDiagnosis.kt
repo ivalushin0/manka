@@ -40,16 +40,20 @@ data class IpBlockInfo(
  * or another network instead. A working TLS/HTTP exchange means this is not classified as an IP block.
  */
 object IpBlockDiagnoser {
+    private val SCHEME = Regex("""^[A-Za-z][A-Za-z0-9+.-]*://""")
+    private val HOST = Regex("""^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$""")
+
     fun normalizeUrl(input: String): String {
         val v = input.trim()
-        return if (v.startsWith("http://") || v.startsWith("https://")) v else "https://$v"
+        return if (SCHEME.containsMatchIn(v)) v else "https://$v"
     }
 
     fun hostOf(url: String): String? = runCatching {
         val raw = URL(normalizeUrl(url))
         if (raw.protocol != "http" && raw.protocol != "https") return@runCatching null
-        raw.host.trimEnd('.').lowercase()
-    }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val host = raw.host.trimEnd('.').lowercase()
+        if (host.isEmpty() || host.length > 253 || !HOST.matches(host) || ".." in host) null else host
+    }.getOrNull()
 
     fun classify(url: String, observations: List<IpEndpointObservation>): IpBlockInfo? {
         val host = hostOf(url) ?: return null

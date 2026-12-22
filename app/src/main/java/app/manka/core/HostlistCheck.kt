@@ -222,6 +222,8 @@ object Hostlist {
         if (!domain.contains('.')) return null
         if (domain.any { it.isWhitespace() }) return null
         if (!domain.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }) return null
+        // Numeric dotted strings are IP addresses, not hostnames the TLS hostlist check can use.
+        if (domain.split('.').all { it.isNotEmpty() && it.all(Char::isDigit) }) return null
         return domain
     }
 }

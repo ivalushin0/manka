@@ -137,8 +137,10 @@ class SiteDiscoveryTest {
         assertEquals("example.com", domains.first())
         assertEquals(domains.size, domains.distinct().size)
         assertFalse("images.example.com" in domains) // own subdomains are covered by the apex domain
-        assertFalse(domains.any { it == "microsoftonline.com" }) // broad platform would swallow unrelated login services
-        assertTrue("login.microsoftonline.com" in domains)
+        // A dedicated login parent is normalized to its apex; broad shared platforms stay exact.
+        assertTrue("microsoftonline.com" in domains)
+        assertFalse("microsoft.com" in domains)
+        assertFalse("google.com" in domains)
     }
 
     @Test

@@ -864,8 +864,10 @@ object SiteScan {
         }
         val ownCandidates = mutableListOf<String>()
         ownCandidates.addAll(hostsExtra.filter { sameSite(it, apex) })
-        for (host in scan.hostHits.keys) {
-            if (sameSite(host, apex) && (host in scan.highHosts || hostPriority(host, seedHost, apex) <= 4)) {
+        for ((host, hits) in scan.hostHits) {
+            // Same-site API/CDN hosts occur in inline scripts and fetched bundles. Keep them even
+            // when their name is neutral (api./cdn./etc) so a custom service also bypasses its API.
+            if (sameSite(host, apex) && (host in scan.highHosts || hostPriority(host, seedHost, apex) <= 4 || hits >= 1)) {
                 ownCandidates.add(host)
             }
         }

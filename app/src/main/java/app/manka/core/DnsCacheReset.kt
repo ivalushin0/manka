@@ -27,8 +27,9 @@ object DnsCachePlanner {
         for (line in connectivityDump.lineSequence()) {
             val m = AGENT.find(line) ?: continue
             // The summary lines look like: NetworkAgentInfo{network{102} handle{...} ni{WIFI CONNECTED ...}}
-            // Other lines are detailed dumps without ni{...}; they must not make stale networks flush targets.
-            if (!line.contains(" ni{") || !line.contains("CONNECTED")) continue
+            // Word boundaries keep DISCONNECTED from looking like a live network; other dump lines
+            // without ni{...} must not make stale networks flush targets.
+            if (!line.contains(" ni{") || !Regex("""\bCONNECTED\b""").containsMatchIn(line)) continue
             val id = m.groupValues[1].toIntOrNull() ?: continue
             if (validId(id)) ids.add(id)
         }

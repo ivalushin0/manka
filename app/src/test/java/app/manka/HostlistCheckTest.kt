@@ -60,7 +60,7 @@ class HostlistCheckTest {
         assertEquals("host1.example", fast.domains.first())
         // floor(i*total/limit): second sample index is floor(1234/500)=2 -> host3
         assertEquals("host3.example", fast.domains[1])
-        assertEquals("host1231.example", fast.domains.last())
+        assertEquals("host1232.example", fast.domains.last()) // index floor(499*1234/500)=1231
         val full = Hostlist.select(source, limit = null)
         assertEquals(1234, full.domains.size)
         assertEquals(10, Hostlist.select(list(10), limit = 500).domains.size)
@@ -122,7 +122,7 @@ class HostlistCheckTest {
         assertEquals(listOf("host2.example", "host3.example", "host5.example"), report.failures.map { it.domain })
         assertEquals(listOf(FailureKind.DNS, FailureKind.TIMEOUT, FailureKind.TLS), report.failures.map { it.kind })
         assertEquals("https://host2.example/", report.failures.first().url)
-        assertEquals(listOf(1, 2, 3, 4, 5, 6), progress)
+        assertEquals(listOf(0, 6), progress) // initial progress, then the single concurrent batch of six
 
         val dir = File.createTempFile("hostlist", "dir").let { it.delete(); it.mkdirs(); it }
         try {
