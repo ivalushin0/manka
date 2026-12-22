@@ -52,7 +52,7 @@ object Updater {
             file.delete()
             throw IOException(problem)
         }
-        file
+        return file
     }
 
     /**
@@ -64,7 +64,7 @@ object Updater {
         // the module of this app version (the release keeps it only while the app is up to date),
         // else the module of the latest build: only the one the manifest describes can be checked
         val name = if (own == info.module) own else info.module ?: own
-        Http.download("$BASE/$name", dest)
+        return Http.download("$BASE/$name", dest)
     }
 
     /** Downloads the APK into the cache, reporting progress 0..1 (or -1 when the size is unknown). */
