@@ -30,6 +30,14 @@ class Prefs(context: Context) {
     init {
         sp.registerOnSharedPreferenceChangeListener(listener)
         if (!recoveryPending) {
+            // Before per-network AI results there was one global ai_state. It was measured on then
+            // current Wi-Fi/mobile and must not become the generic wifi result for other networks.
+            if (!sp.getBoolean("ai_profile_state_v1", false)) {
+                sp.edit {
+                    remove("ai_state")
+                    putBoolean("ai_profile_state_v1", true)
+                }
+            }
             // Google Play/GMS sustain long downloads and keep-alive connections over IPv4/IPv6.
             // Applying an aggressive DPI strategy to their TLS made Finsky stall with ERR_TIMED_OUT;
             // they are already reachable, so exclude them from the bypass once (user may change it).

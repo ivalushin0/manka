@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.core.app.NotificationManagerCompat
 import app.manka.MankaApp
 import app.manka.R
 import app.manka.core.Module
@@ -24,20 +25,28 @@ class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val prefs = app.prefs
         if (prefs.recoveryPending) return Result.success()
         if (!prefs.enabled) return Result.success()
+        // A manual/UI check owns the single probe lock: do not return its partial/old state as our result.
+        if (app.ai.checking.value) return Result.success()
         val status = Module.status()
         if (!status.usable || status.values["testing"] == "1") return Result.success()
+        // Without the ordinary resolver during a restart/manual stop there is no trustworthy baseline.
+        if (status.values["dns_running"] != "1") return Result.success()
         // The worker may wake after Wi-Fi/mobile changed while the GUI was closed: select that profile first.
         if (prefs.setAiProfile(status.ownProfile)) app.ai.profileChanged()
         if (!prefs.aiEnabled || !prefs.aiAutoCheck) return Result.success()
         // pick up a fresh provider/service catalog (at most once a day)
         runCatching { app.ai.refreshCatalog(false) }
-        val state = app.ai.check()
+        val state = runCatching { app.ai.check() }.getOrElse { return Result.success() }
+        if (!state.isCurrent()) return Result.success()
         // rewrite config + module start: aidns restarts only when its rules actually changed
         runCatching { app.applier.apply() }
         val selected = app.ai.selected(app.ai.catalog.value)
         val working = state.services.filter { it.serviceId in selected }.count { app.ai.chosenFor(it.serviceId, state) != null }
         if (prefs.aiEnabled && prefs.aiEnabledAt(prefs.aiProfileKey) && working == 0) {
             HealthWorker.notify(applicationContext, applicationContext.getString(R.string.ai_notify_no_dns), NOTIFICATION_ID)
+        } else if (working > 0) {
+            // A recovered network/provider must clear an older "no working DNS" notification.
+            runCatching { NotificationManagerCompat.from(applicationContext).cancel(NOTIFICATION_ID) }
         }
         return Result.success()
     }

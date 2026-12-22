@@ -362,6 +362,12 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
         _checking.value = true
         _progress.value = context.getString(R.string.ai_progress_start)
         try {
+            // The comparison baseline is served by Manka's ordinary resolver. During a module restart,
+            // manual stop or DNS outage it is absent; treating that as "every provider died" would
+            // overwrite a healthy per-network snapshot and raise a false "no working DNS" alert.
+            val baselineOk = withContext(Dispatchers.IO) { AiProbe.localBaseline("example.com", 2500) }
+                .let { it != null && it.rcode == 0 && it.addresses.isNotEmpty() }
+            if (!baselineOk) throw java.io.IOException("обычный DNS 10853 недоступен — проверьте, что обход и DNS запущены")
             val profile = prefs.aiProfileKey
             val cat = _catalog.value
             val allProviders = providersAt(profile, cat)
