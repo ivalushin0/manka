@@ -224,5 +224,7 @@ jobs:
             "Версии компонентов:" \
             "$(unzip -p build/manka-module.zip versions.txt | sed 's/^/- /')")
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest out/* --prerelease --target "$GITHUB_SHA" \
+          # Builds from main are tested, signed releases, not previews: GitHub marks this release
+          # as the repository's latest full release and /releases/latest resolves to it.
+          gh release create latest out/* --latest --target "$GITHUB_SHA" \
             --title "Manka — последняя сборка" --notes "$NOTES"
