@@ -14,7 +14,7 @@ import org.junit.Test
 import java.util.Collections
 
 class SiteDiscoveryTest {
-    private val base = SiteUrl("https", "example.com", null, "/", null, null)
+    private val base = SiteUrl("https", "example.com", -1, "/", null, null)
 
     @Test
     fun cleanCandidateHandlesQuotesEntitiesAndUnsafeSchemes() {
