@@ -7,7 +7,7 @@ set -uo pipefail
 DIR=$(realpath "${1:-app/build/proxy}")
 WORK=$(realpath -m build/validate-proxy)
 rm -rf "$WORK"; mkdir -p "$WORK"
-tag=$(gh release view --repo XTLS/Xray-core --json tagName --jq .tagName)
+tag=${XRAY_TAG:-$(gh release view --repo XTLS/Xray-core --json tagName --jq .tagName)}
 # the same slim build the phone gets (scripts/build-xray.sh), the official one if it fails there too
 if ! { command -v go >/dev/null && WORK_DIR="$WORK" bash "$(dirname "$0")/build-xray.sh" "$tag" linux amd64 "$WORK/xray"; }; then
 	gh release download "$tag" --repo XTLS/Xray-core --pattern "Xray-linux-64.zip" --dir "$WORK"

@@ -132,6 +132,8 @@ jobs:
         run: bash scripts/validate-strategies.sh app/build/strategies
 
       - name: Check the proxy configs with Xray
+        env:
+          XRAY_TAG: v26.11.9
         run: bash scripts/validate-proxy.sh app/build/proxy
 
   apk:
