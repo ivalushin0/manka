@@ -3,6 +3,7 @@ package app.manka.autoselect
 import androidx.annotation.StringRes
 import app.manka.R
 import app.manka.core.Service
+import app.manka.core.Services
 import app.manka.store.Http
 import app.manka.store.KitLoader
 import kotlinx.serialization.json.contentOrNull
