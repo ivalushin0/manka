@@ -34,11 +34,11 @@ class Applier(
         val found = Root.exec(
             "find ${Paths.LISTS} -maxdepth 1 -type f -name '*.txt' " +
                 "! -name 'manka-exclude.txt' ! -name 'manka-subscriptions.txt' ! -name 'svc-*' " +
-                "! -name '$CUSTOM_LIST' ! -name '$NONE_LIST' 2>/dev/null",
+                "! -name '$CUSTOM_LIST' ! -name '$BUILTIN_LIST' 2>/dev/null",
         ).out.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        // No subscriptions yet: point the engine at an RFC 2606 .invalid name that cannot be a real
-        // destination, instead of treating an empty allowlist as "process everything".
-        listsOnlyTargets = (found.ifEmpty { listOf("${Paths.LISTS}/$NONE_LIST") }).sorted()
+        // The built-in list holds domains observed to need DPI bypass on Russian networks even when
+        // a community subscription omits them (Cloudflare Workers). It is always materialised below.
+        listsOnlyTargets = (found + "${Paths.LISTS}/$BUILTIN_LIST").distinct().sorted()
     }
 
     fun engineConfig(engine: Engine, preset: Preset): EngineConfig {
@@ -223,9 +223,10 @@ class Applier(
         for (s in prefs.services) {
             files[Services.listPath(s.id)] = tmp("svc-${s.id}.txt", Services.listContent(s))
         }
-        // Safe allowlist routing. `manka-custom.txt` from older builds is removed after the swap.
+        // Safe allowlist routing. `manka-custom.txt` and `manka-none.txt` from older builds are
+        // removed after the swap. The built-in list is small, explicit and survives subscription updates.
         if (prefs.listOnly) {
-            files["${Paths.LISTS}/$NONE_LIST"] = tmp(NONE_LIST, "manka.invalid\n")
+            files["${Paths.LISTS}/$BUILTIN_LIST"] = tmp(BUILTIN_LIST, DEFAULT_BYPASS)
         }
         for (key in profileKeys()) {
             val cfg = profileConfig(key)
@@ -263,7 +264,7 @@ class Applier(
                 before = "rm -rf $NEW_PROFILES",
                 after = "rm -rf ${Paths.PROFILES} && mv $NEW_PROFILES ${Paths.PROFILES}\n$proxyScript\n" +
                     "rm -rf $AI_PROFILES && mv $AI_PROFILES_NEW $AI_PROFILES 2>/dev/null || true\n" +
-                    "$cleanServiceLists\nrm -f ${Paths.LISTS}/$CUSTOM_LIST\nexcludeListScript()",
+                    "$cleanServiceLists\nrm -f ${Paths.LISTS}/$CUSTOM_LIST ${Paths.LISTS}/$LEGACY_NONE_LIST\nexcludeListScript()",
             )
         } finally {
             proxy?.delete()
@@ -293,7 +294,10 @@ class Applier(
         private const val NEW_PROFILES = "${Paths.PROFILES}.new"
         private const val PROXY_CONFIG = "${Paths.DATA}/proxy.json"
         private const val CUSTOM_LIST = "manka-custom.txt"
-        private const val NONE_LIST = "manka-none.txt"
+        private const val BUILTIN_LIST = "manka-builtin.txt"
+        private const val LEGACY_NONE_LIST = "manka-none.txt"
+        /** Domains proven to need bypass here but missing from community subscriptions. */
+        private const val DEFAULT_BYPASS = "workers.dev\n"
         private const val AI_PROFILES = "${Paths.DATA}/ai/profiles"
         private const val AI_PROFILES_NEW = "${Paths.DATA}/ai/profiles.new"
         private val AI_PROFILE_KEY = Regex("""^(wifi|mobile|wifi_[0-9a-f]{8})$""")
