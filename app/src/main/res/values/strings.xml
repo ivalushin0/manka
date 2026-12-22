@@ -621,4 +621,6 @@
     <string name="services_targets">Test URLs (one per line)</string>
     <string name="doctor_share">Share report</string>
     <string name="doctor_share_subject">Manka diagnostics</string>
+    <string name="ai_profile_scope">Network profile: %1$s</string>
+    <string name="ai_profile_hint">Smart DNS settings and measured providers are separate for each network. Mobile and a new Wi-Fi inherit the shared Wi-Fi profile until changed here; each Wi-Fi SSID keeps its own services, pins and check results.</string>
 </resources>

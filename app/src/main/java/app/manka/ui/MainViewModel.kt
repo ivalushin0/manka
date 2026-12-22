@@ -117,8 +117,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _status.value = Module.status()
             _loaded.value = true
+            // AI Smart DNS is scoped by network profile (wifi base → mobile / each Wi-Fi SSID).
+            val aiProfileChanged = prefs.setAiProfile(_status.value.ownProfile)
+            if (aiProfileChanged) app.ai.profileChanged()
             StatusNotifier.update(app, _status.value)
             val s = _status.value
+            // First visit to mobile / a particular SSID inherits the wifi configuration. Its provider
+            // results cannot be inherited, so when auto-check is on, measure this network right away.
+            if (aiProfileChanged && s.usable && prefs.enabled && prefs.aiEnabled && prefs.aiAutoCheck &&
+                !app.ai.readState().isCurrent()
+            ) aiCheck()
             if (s.values["testing"] == "1" && !autoSelector.busy) {
                 // a killed app leaves the module in test mode: the main engine stays stopped, so every
                 // other app loses the bypass until someone opens Manka again

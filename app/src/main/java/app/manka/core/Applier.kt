@@ -17,6 +17,8 @@ class Applier(
     private val aiRules: () -> String = { "" },
     /** Plain UDP resolver IPs used by AI Smart DNS providers (exempted from the :53 redirect). */
     private val aiPlain: () -> String = { "" },
+    /** Materialised AI rules per network key (wifi base, mobile, each remembered SSID). */
+    private val aiProfiles: () -> Map<String, String> = { emptyMap() },
 ) {
     data class EngineConfig(val args: List<String>, val tcpPorts: String, val udpPorts: String)
 
@@ -127,7 +129,10 @@ class Applier(
         kv("PROXY_UIDS", "\"" + proxyUids.joinToString(" ") + "\"")
         kv("PROXY_PORT", ProxyConfig.PORT)
         // AI Smart DNS: a second dnsproxy; system :53 is redirected to it only while it is running.
-        val aiOn = prefs.aiEnabled && aiRules().isNotBlank()
+        // Rules are per network profile. AI_DNS=1 means at least one profile has usable rules; the
+        // module resolves the active network's own file (or explicit empty disable marker).
+        val profileRules = aiProfiles()
+        val aiOn = profileRules.values.any { it.isNotBlank() }
         kv("AI_DNS", if (aiOn) 1 else 0)
         kv("AI_DNS_PORT", AiProbe.AI_RESOLVER_PORT)
         // the app probes UDP DNS providers with raw sockets from its own uid; those queries and
@@ -235,6 +240,12 @@ class Applier(
         // AI Smart DNS rules: the module reads them only with AI_DNS=1 and a non-empty file
         val rules = if (prefs.aiEnabled) aiRules().trim() else ""
         files["${Paths.DATA}/ai/upstreams.txt"] = tmp("ai-upstreams.txt", if (rules.isEmpty()) "" else rules + "\n")
+        // Complete daemon-side mapping for automatic switching in netwatch while the GUI is closed.
+        for ((key, profileRules) in aiProfiles()) {
+            if (!AI_PROFILE_KEY.matches(key)) continue
+            val text = profileRules.trim()
+            files["$AI_PROFILES_NEW/$key.txt"] = tmp("ai-rules-$key.txt", if (text.isEmpty()) "" else text + "\n")
+        }
         // hostlists of deleted services would make nfqws refuse to start, so they are removed — but
         // only after the new files landed, otherwise a failed transfer leaves the profiles pointing
         // at missing lists. An empty keep-list removes all svc-*.txt.
@@ -249,6 +260,7 @@ class Applier(
                 files,
                 before = "rm -rf $NEW_PROFILES",
                 after = "rm -rf ${Paths.PROFILES} && mv $NEW_PROFILES ${Paths.PROFILES}\n$proxyScript\n" +
+                    "rm -rf $AI_PROFILES && mv $AI_PROFILES_NEW $AI_PROFILES 2>/dev/null || true\n" +
                     "$cleanServiceLists\n" + excludeListScript(),
             )
         } finally {
@@ -271,6 +283,9 @@ class Applier(
         private const val NEW_PROFILES = "${Paths.PROFILES}.new"
         private const val PROXY_CONFIG = "${Paths.DATA}/proxy.json"
         private const val CUSTOM_LIST = "manka-custom.txt"
+        private const val AI_PROFILES = "${Paths.DATA}/ai/profiles"
+        private const val AI_PROFILES_NEW = "${Paths.DATA}/ai/profiles.new"
+        private val AI_PROFILE_KEY = Regex("""^(wifi|mobile|wifi_[0-9a-f]{8})$""")
 
         /** Apps the Meta remap applies to (module META_UIDS): its edges serve WhatsApp only. */
         val WHATSAPP = setOf("com.whatsapp", "com.whatsapp.w4b")

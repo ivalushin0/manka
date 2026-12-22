@@ -48,6 +48,7 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         var status = Module.status()
         if (!status.usable) return Result.success()
         if (status.values["testing"] == "1") return Result.success()
+        if (prefs.setAiProfile(status.ownProfile)) app.ai.profileChanged()
         // the network changed and the module did not notice (netwatch unavailable)
         val runningKey = status.values["key"].orEmpty()
         val netMismatch = (status.netType == "wifi" || status.netType == "mobile") &&

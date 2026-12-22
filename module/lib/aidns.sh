@@ -6,9 +6,24 @@
 # the rules are active, and the ordinary resolver on $DNS_PORT stays free of AI rules for Xray/TGWS.
 
 AI_RULES=$DATA/ai/upstreams.txt
+AI_PROFILES=$DATA/ai/profiles
+
+# Rules follow the current network profile: wifi base, mobile, or one Wi-Fi SSID (wifi_<md5[8]>).
+# An existing empty profile file is an explicit "off here" marker and must not inherit generic wifi.
+# Old installations without profiles/ keep using the single legacy upstreams.txt.
+ai_active_rules() {
+	_k=$(current_key 2>/dev/null)
+	case "$_k" in
+		wifi|mobile|wifi_????????)
+			if [ -f "$AI_PROFILES/$_k.txt" ]; then printf '%s\n' "$AI_PROFILES/$_k.txt"; return 0; fi
+			if [ "$_k" != wifi ] && [ -f "$AI_PROFILES/wifi.txt" ]; then printf '%s\n' "$AI_PROFILES/wifi.txt"; return 0; fi
+			;;
+	esac
+	[ -s "$AI_RULES" ] && printf '%s\n' "$AI_RULES"
+}
 
 ai_dns_rules_mask() {
-	[ -s "$AI_RULES" ] && md5sum < "$AI_RULES" || echo none
+	[ -s "$1" ] && md5sum < "$1" || echo none
 }
 
 # waits until aidns has its UDP port open (same reason as dns_listening: never redirect to a dead port)
@@ -25,7 +40,8 @@ ai_dns_listening() {
 }
 
 start_ai_dns() {
-	if [ "$AI_DNS" != 1 ] || [ ! -s "$AI_RULES" ]; then
+	_rules=$(ai_active_rules)
+	if [ "$AI_DNS" != 1 ] || [ -z "$_rules" ] || [ ! -s "$_rules" ]; then
 		stop_ai_dns
 		return 1
 	fi
@@ -42,7 +58,7 @@ start_ai_dns() {
 	_def="$DNS_DOH"
 	[ -n "$_def" ] || _def="https://8.8.8.8/dns-query https://1.1.1.1/dns-query"
 	_defhash=$(printf '%s' "$_def" | md5sum | cut -d' ' -f1)
-	_conf="$_lis $AI_DNS_PORT $(ai_dns_rules_mask) $_defhash fb4 $HOTSPOT"
+	_conf="$_lis $AI_DNS_PORT $(ai_dns_rules_mask "$_rules") $_defhash fb4 $HOTSPOT"
 	if is_running aidns && [ "$(cat "$RUN/aidns.conf" 2>/dev/null)" = "$_conf" ] && ai_dns_listening; then
 		return 0
 	fi
@@ -55,7 +71,7 @@ start_ai_dns() {
 		case "$_r" in
 			\[*) set -- "$@" -u "$_r" ;;
 		esac
-	done < "$AI_RULES"
+	done < "$_rules"
 	_cd=
 	for _d in /apex/com.android.conscrypt/cacerts /system/etc/security/cacerts; do
 		[ -d "$_d" ] && _cd="$_cd:$_d"
@@ -99,7 +115,7 @@ ai_dns_fallback() {
 # After a network change the outgoing DoH sockets of the old interface may be dead: restart the
 # daemon only when Smart DNS is on, then let setup_dns repoint the redirect if it did not come up.
 restart_ai_dns() {
-	[ "$AI_DNS" = 1 ] && [ -s "$AI_RULES" ] || return 0
+	[ "$AI_DNS" = 1 ] || return 0
 	stop_daemon aidns
 	start_ai_dns >/dev/null 2>&1 || true
 	setup_dns

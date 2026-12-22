@@ -42,7 +42,7 @@ class MankaApp : Application() {
         prefs = Prefs(this)
         presets = PresetRepository(this, prefs)
         ai = AiManager(this, prefs)
-        applier = Applier(this, prefs, presets, { ai.rules() }, { ai.plainUpstreams() })
+        applier = Applier(this, prefs, presets, { ai.rules() }, { ai.plainUpstreams() }, { ai.rulesByProfile() })
         store = StoreRepository(this, prefs, presets)
         autoSelector = AutoSelector(this, prefs, presets, applier, AutoHistory(this))
         createChannels()

@@ -167,6 +167,10 @@ fun AiScreen(vm: MainViewModel, nav: NavHostController) {
                             heroSub,
                             color = if (on) heroContent.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Hint(
+                            stringResource(R.string.ai_profile_scope, profileTitle(vm, status.ownProfile)),
+                            color = if (on) heroContent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     Switch(
                         checked = on,
@@ -249,6 +253,7 @@ fun AiScreen(vm: MainViewModel, nav: NavHostController) {
                         Text(stringResource(R.string.ai_way_configure))
                     }
                 }
+                Hint(stringResource(R.string.ai_profile_hint))
                 Hint(stringResource(R.string.ai_way_hint))
                 if (xrayConflictApps.isNotEmpty()) {
                     Hint(stringResource(R.string.ai_conflict_note, xrayConflictApps.joinToString(", ")), color = StatusColors.warn)

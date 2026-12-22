@@ -54,6 +54,12 @@ class SettingsRecoveryTest {
         assertEquals(PrefType.INT, SettingsSchema.expected("tgws_port"))
         assertEquals(PrefType.STRING, SettingsSchema.expected("svc_zapret2_discord_wifi"))
         assertEquals(null, SettingsSchema.expected("unknown_future_key"))
+        // Per-network AI settings: values have fixed types and damaged types are detected too.
+        assertEquals(PrefType.BOOL, SettingsSchema.expected("ai_mobile_enabled"))
+        assertEquals(PrefType.SET, SettingsSchema.expected("ai_wifi_12ab34cd_services"))
+        assertEquals(PrefType.STRING, SettingsSchema.expected("ai_wifi_12ab34cd_state"))
+        assertEquals(PrefType.STRING, SettingsSchema.expected("ai_mobile_custom_doh"))
+        assertTrue(SettingsSchema.problems(mapOf("ai_mobile_enabled" to "yes", "ai_wifi_12ab34cd_services" to setOf("gemini"))).any { it.contains("ai_mobile_enabled") })
     }
 
     @Test
@@ -96,6 +102,7 @@ class SettingsRecoveryTest {
         val backed = text.substringAfter("private fun backedUp").substringBefore("private fun newSecret")
         assertTrue("\"proxy_key\"" in backed)
         assertTrue("\"tgws_secret\"" in backed)
+        assertTrue("ai_(?:wifi_[0-9a-f]{8}|mobile)_state" in backed) // per-network probe results stay device-only
     }
 
     @Test

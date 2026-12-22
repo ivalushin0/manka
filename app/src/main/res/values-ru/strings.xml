@@ -621,4 +621,6 @@
     <string name="services_targets">Проверочные URL (по одному в строке)</string>
     <string name="doctor_share">Поделиться отчётом</string>
     <string name="doctor_share_subject">Диагностика Manka</string>
+    <string name="ai_profile_scope">Профиль сети: %1$s</string>
+    <string name="ai_profile_hint">Настройки Smart DNS и измеренные провайдеры хранятся отдельно для каждой сети. Мобильная сеть и новая Wi‑Fi наследуют общий профиль Wi‑Fi, пока вы не измените их здесь; каждая Wi‑Fi сеть помнит свои сервисы, закрепления и результаты проверок.</string>
 </resources>

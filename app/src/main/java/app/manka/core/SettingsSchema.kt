@@ -107,8 +107,19 @@ object SettingsSchema {
     )
 
     /** The type [key] is read with, or null when nothing in this build reads it with a typed getter. */
-    fun expected(key: String): PrefType? =
-        exact[key] ?: prefixes.firstOrNull { key.startsWith(it.first) }?.second
+    fun expected(key: String): PrefType? {
+        exact[key]?.let { return it }
+        prefixes.firstOrNull { key.startsWith(it.first) }?.let { return it.second }
+        val m = AI_PROFILE.matchEntire(key) ?: return null
+        return when (m.groupValues[2]) {
+            "enabled", "auto_check" -> PrefType.BOOL
+            "services" -> PrefType.SET
+            "overrides", "state", "custom_name", "custom_doh" -> PrefType.STRING
+            else -> null
+        }
+    }
+
+    private val AI_PROFILE = Regex("""^ai_((?:wifi_[0-9a-f]{8})|mobile)_(enabled|auto_check|services|overrides|state|custom_name|custom_doh)$""")
 
     /** Human readable problems of the stored values; empty means every known key has the right type. */
     fun problems(entries: Map<String, Any?>): List<String> = entries.mapNotNull { (key, value) ->

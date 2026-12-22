@@ -23,9 +23,12 @@ class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val app = MankaApp.of(applicationContext)
         val prefs = app.prefs
         if (prefs.recoveryPending) return Result.success()
-        if (!prefs.aiEnabled || !prefs.aiAutoCheck || !prefs.enabled) return Result.success()
+        if (!prefs.enabled) return Result.success()
         val status = Module.status()
         if (!status.usable || status.values["testing"] == "1") return Result.success()
+        // The worker may wake after Wi-Fi/mobile changed while the GUI was closed: select that profile first.
+        if (prefs.setAiProfile(status.ownProfile)) app.ai.profileChanged()
+        if (!prefs.aiEnabled || !prefs.aiAutoCheck) return Result.success()
         // pick up a fresh provider/service catalog (at most once a day)
         runCatching { app.ai.refreshCatalog(false) }
         val state = app.ai.check()
@@ -33,7 +36,7 @@ class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         runCatching { app.applier.apply() }
         val selected = app.ai.selected(app.ai.catalog.value)
         val working = state.services.filter { it.serviceId in selected }.count { app.ai.chosenFor(it.serviceId, state) != null }
-        if (prefs.aiEnabled && working == 0) {
+        if (prefs.aiEnabled && prefs.aiEnabledAt(prefs.aiProfileKey) && working == 0) {
             HealthWorker.notify(applicationContext, applicationContext.getString(R.string.ai_notify_no_dns), NOTIFICATION_ID)
         }
         return Result.success()
@@ -46,7 +49,10 @@ class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
         fun schedule(context: Context, prefs: app.manka.core.Prefs) {
             val wm = WorkManager.getInstance(context)
-            if (!prefs.aiEnabled || !prefs.aiAutoCheck || !prefs.enabled) {
+            // Keep the periodic worker registered while bypass is possible: AI may be enabled only
+            // on mobile or on one particular Wi-Fi, and that network can appear while GUI is closed.
+            // doWork() cheaply exits when Smart DNS is off for the current network.
+            if (!prefs.enabled) {
                 wm.cancelUniqueWork(NAME)
                 return
             }

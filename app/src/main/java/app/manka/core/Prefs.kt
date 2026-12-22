@@ -207,32 +207,109 @@ class Prefs(context: Context) {
         get() = str("proxy_domains", NetLists.current(this).geminiDomains.joinToString("\n"))
         set(v) = sp.edit { putString("proxy_domains", v) }
 
-    // ---- AI Smart DNS (see app.manka.ai): separate from the Xray proxy above
-    /** Smart DNS for chosen AI services is on. */
+    // ---- AI Smart DNS (see app.manka.ai): separate from the Xray proxy above.
+    // Like engine strategies, AI settings belong to the network profile: generic wifi is the base,
+    // mobile and each Wi-Fi SSID inherit it until they have their own value. Probe results are never
+    // inherited: a provider measured on one network must not silently be treated as checked on another.
+    @Volatile
+    var aiProfileKey: String = Profiles.currentType(applicationContext)
+        private set
+
+    private val aiProfilePattern = Regex("""^(wifi|mobile|wifi_[0-9a-f]{8})$""")
+
+    /** Switches the AI settings scope to the module's current network key. True when it changed. */
+    fun setAiProfile(key: String): Boolean {
+        val clean = key.trim().lowercase()
+        if (!aiProfilePattern.matches(clean) || clean == aiProfileKey) return false
+        aiProfileKey = clean
+        touch()
+        return true
+    }
+
+    fun aiProfileKeys(): Set<String> {
+        val out = LinkedHashSet<String>()
+        out += "wifi"
+        out += "mobile"
+        out += knownWifi.keys
+        out += aiProfileKey
+        val suffix = "(?:enabled|services|overrides|auto_check|state|custom_name|custom_doh)"
+        val re = Regex("""^ai_((?:wifi_[0-9a-f]{8})|mobile)_$suffix$""")
+        for (k in sp.all.keys) re.matchEntire(k)?.groupValues?.getOrNull(1)?.let(out::add)
+        return out
+    }
+
+    private fun aiKey(field: String, key: String = aiProfileKey) =
+        if (key == "wifi") "ai_$field" else "ai_${key}_$field"
+
+    private fun aiBoolAt(key: String, field: String, def: Boolean): Boolean {
+        var k = key
+        repeat(4) {
+            val pk = aiKey(field, k)
+            if (sp.contains(pk)) return sp.getBoolean(pk, def)
+            k = Profiles.parent(k) ?: return def
+        }
+        return def
+    }
+
+    private fun aiStringAt(key: String, field: String, def: String): String {
+        var k = key
+        repeat(4) {
+            val pk = aiKey(field, k)
+            if (sp.contains(pk)) return sp.getString(pk, def) ?: def
+            k = Profiles.parent(k) ?: return def
+        }
+        return def
+    }
+
+    private fun aiServicesAt(key: String): Set<String> {
+        var k = key
+        repeat(4) {
+            val pk = aiKey("services", k)
+            if (sp.contains(pk)) return sp.getStringSet(pk, null) ?: emptySet()
+            k = Profiles.parent(k) ?: return setOf("chatgpt", "gemini", "claude")
+        }
+        return setOf("chatgpt", "gemini", "claude")
+    }
+
+    fun aiEnabledAt(key: String = aiProfileKey): Boolean = aiBoolAt(key, "enabled", false)
+    fun aiServicesAtKey(key: String = aiProfileKey): Set<String> = aiServicesAt(key)
+    fun aiOverridesAt(key: String = aiProfileKey): String = aiStringAt(key, "overrides", "")
+    fun aiAutoCheckAt(key: String = aiProfileKey): Boolean = aiBoolAt(key, "auto_check", true)
+    fun aiCustomNameAt(key: String = aiProfileKey): String = aiStringAt(key, "custom_name", "")
+    fun aiCustomDohAt(key: String = aiProfileKey): String = aiStringAt(key, "custom_doh", "")
+
+    /** Only this network's own snapshot; never inherited from a parent profile. */
+    fun aiStateAt(key: String = aiProfileKey): String = sp.getString(aiKey("state", key), "") ?: ""
+
+    fun setAiStateAt(key: String, value: String) {
+        if (key == aiProfileKey) aiState = value else sp.edit { putString(aiKey("state", key), value) }
+    }
+
+    /** Smart DNS for the current network profile is on. */
     var aiEnabled: Boolean
-        get() = sp.getBoolean("ai_enabled", false)
-        set(v) = sp.edit { putBoolean("ai_enabled", v) }
-    /** Service ids selected for Smart DNS; the defaults match the built-in catalog. */
+        get() = aiEnabledAt(aiProfileKey)
+        set(v) = sp.edit { putBoolean(aiKey("enabled"), v) }
+    /** Service ids selected for Smart DNS; inherited from generic Wi-Fi unless overridden on this network. */
     var aiServices: Set<String>
-        get() = sp.getStringSet("ai_services", null) ?: setOf("chatgpt", "gemini", "claude")
-        set(v) = sp.edit { putStringSet("ai_services", v) }
+        get() = aiServicesAt(aiProfileKey)
+        set(v) = sp.edit { putStringSet(aiKey("services"), v) }
     /** Manual provider pins: "service=provider\n..."; a missing service is chosen automatically. */
     var aiOverrides: String
-        get() = str("ai_overrides", "")
-        set(v) = sp.edit { putString("ai_overrides", v) }
+        get() = aiOverridesAt(aiProfileKey)
+        set(v) = sp.edit { putString(aiKey("overrides"), v) }
     var aiAutoCheck: Boolean
-        get() = sp.getBoolean("ai_auto_check", true)
-        set(v) = sp.edit { putBoolean("ai_auto_check", v) }
-    /** Last check result as JSON (not backed up: measured on this device/network). */
+        get() = aiAutoCheckAt(aiProfileKey)
+        set(v) = sp.edit { putBoolean(aiKey("auto_check"), v) }
+    /** Last check result as JSON for this network only (not backed up/inherited). */
     var aiState: String
-        get() = str("ai_state", "")
-        set(v) = sp.edit { putString("ai_state", v) }
+        get() = aiStateAt(aiProfileKey)
+        set(v) = sp.edit { putString(aiKey("state"), v) }
     var aiCustomName: String
-        get() = str("ai_custom_name", "")
-        set(v) = sp.edit { putString("ai_custom_name", v) }
+        get() = aiCustomNameAt(aiProfileKey)
+        set(v) = sp.edit { putString(aiKey("custom_name"), v) }
     var aiCustomDoh: String
-        get() = str("ai_custom_doh", "")
-        set(v) = sp.edit { putString("ai_custom_doh", v) }
+        get() = aiCustomDohAt(aiProfileKey)
+        set(v) = sp.edit { putString(aiKey("custom_doh"), v) }
     /** Cached remote catalog texts and the time of the last catalog refresh. */
     var aiCatalogServices: String
         get() = str("ai_catalog_services", "")
@@ -444,7 +521,7 @@ class Prefs(context: Context) {
     }
 
     /** Device state and secrets that must not travel with a backup: install markers, update bookkeeping, the proxy key. */
-    private fun backedUp(key: String) = !key.startsWith("kit_") && key !in setOf(
+    private fun backedUp(key: String) = !key.startsWith("kit_") && !Regex("""^ai_(?:wifi_[0-9a-f]{8}|mobile)_state$""").matches(key) && key !in setOf(
         "bundled_kits", "update_check", "module_update_pending", "store_check_time", "service_status", "service_status_time",
         "last_check_time", "last_check_rate", "dns_v2", "proxy_key", "tgws_secret", "kits_compacted", "net_lists", "net_lists_time", "service_failed", "last_check_failed", "proxy_country",
         "ai_state", "ai_catalog_services", "ai_catalog_providers", "ai_catalog_time",

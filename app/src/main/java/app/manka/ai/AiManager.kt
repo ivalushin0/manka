@@ -40,20 +40,32 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
     val progress: StateFlow<String> = _progress
     private val mutex = Mutex()
 
-    fun readState(): AiState =
+    fun readState(): AiState = readStateAt(prefs.aiProfileKey)
+
+    /** Snapshot of exactly this network profile; results are never inherited from another network. */
+    fun readStateAt(profile: String): AiState =
         AiLogic.effectiveState(
-            runCatching { json.decodeFromString(AiState.serializer(), prefs.aiState) }.getOrDefault(AiState()),
+            runCatching { json.decodeFromString(AiState.serializer(), prefs.aiStateAt(profile)) }.getOrDefault(AiState()),
         )
 
-    private fun saveState(state: AiState) {
-        prefs.aiState = json.encodeToString(AiState.serializer(), state)
-        _state.value = state
+    private fun saveState(state: AiState, profile: String) {
+        val encoded = json.encodeToString(AiState.serializer(), state)
+        // A check can finish just after Android switched network. It still belongs to the network
+        // it measured, not to the newly connected one.
+        prefs.setAiStateAt(profile, encoded)
+        if (profile == prefs.aiProfileKey) _state.value = state
         touch()
     }
 
     /** Signals a change of AI preferences that lives outside [AiState] (enabled, selection, auto-check). */
     fun touch() {
         _revision.value = _revision.value + 1
+    }
+
+    /** Called by UI/workers after the active network profile key changed: show that network's own state. */
+    fun profileChanged() {
+        _state.value = readState()
+        touch()
     }
 
     fun reloadCatalog() {
@@ -67,51 +79,75 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
         return changed
     }
 
-    fun selected(cat: AiCatalog = _catalog.value): Set<String> {
+    fun selected(cat: AiCatalog = _catalog.value): Set<String> = selectedAt(prefs.aiProfileKey, cat)
+
+    fun selectedAt(profile: String, cat: AiCatalog = _catalog.value): Set<String> {
         val known = cat.services.map { it.id }.toSet()
-        return prefs.aiServices.filter { it in known }.toSet()
+        return prefs.aiServicesAtKey(profile).filter { it in known }.toSet()
     }
 
-    fun overrides(): Map<String, String> = AiLogic.parseOverrides(prefs.aiOverrides)
+    fun overrides(): Map<String, String> = overridesAt(prefs.aiProfileKey)
 
-    fun customProvider(): AiProvider? {
-        val doh = prefs.aiCustomDoh.trim()
+    fun overridesAt(profile: String): Map<String, String> = AiLogic.parseOverrides(prefs.aiOverridesAt(profile))
+
+    fun customProvider(): AiProvider? = customProviderAt(prefs.aiProfileKey)
+
+    fun customProviderAt(profile: String): AiProvider? {
+        val doh = prefs.aiCustomDohAt(profile).trim()
         if (!AiLogic.validDoh(doh)) return null
         return AiProvider(
             id = AiLogic.CUSTOM_ID,
-            name = prefs.aiCustomName.trim().ifEmpty { "Custom DoH" },
+            name = prefs.aiCustomNameAt(profile).trim().ifEmpty { "Custom DoH" },
             doh = doh,
         )
     }
 
-    fun providers(cat: AiCatalog = _catalog.value): List<AiProvider> =
-        cat.providers + listOfNotNull(customProvider())
+    fun providers(cat: AiCatalog = _catalog.value): List<AiProvider> = providersAt(prefs.aiProfileKey, cat)
+
+    fun providersAt(profile: String, cat: AiCatalog = _catalog.value): List<AiProvider> =
+        cat.providers + listOfNotNull(customProviderAt(profile))
 
     /**
-     * Effective provider for a service: a manual pin only counts when its last result was successful.
-     * A snapshot produced by another verification algorithm never selects anything, and a provider that
-     * is no longer in the catalog (or is excluded for this service) cannot be chosen either.
+     * Effective provider for a service on the current network: a manual pin only counts when its
+     * result on this network was successful. Legacy/foreign snapshots never select anything.
      */
-    fun chosenFor(serviceId: String, state: AiState = readState(), cat: AiCatalog = _catalog.value): String? {
+    fun chosenFor(serviceId: String, state: AiState = readState(), cat: AiCatalog = _catalog.value): String? =
+        chosenForProfile(prefs.aiProfileKey, serviceId, state, cat)
+
+    private fun chosenForProfile(profile: String, serviceId: String, state: AiState, cat: AiCatalog): String? {
         if (!AiLogic.stateIsCurrent(state)) return null
-        val ov = overrides()[serviceId]
+        val ov = overridesAt(profile)[serviceId]
         val pid = if (ov != null) {
             state.result(serviceId, ov)?.takeIf { it.ok }?.providerId
         } else {
             state.service(serviceId)?.chosen?.takeIf { chosen -> state.result(serviceId, chosen)?.ok == true }
         } ?: return null
-        val provider = providers(cat).firstOrNull { it.id == pid } ?: return null
+        val provider = providersAt(profile, cat).firstOrNull { it.id == pid } ?: return null
         return if (AiLogic.supports(provider, serviceId)) pid else null
     }
 
-    /** Rules for the module's AI dnsproxy: one line per provider covering its selected services. */
-    fun rules(cat: AiCatalog = _catalog.value, state: AiState = readState()): String {
-        if (!prefs.aiEnabled) return ""
-        val selected = selected(cat)
+    /** Rules for the module's AI dnsproxy for the current network profile. */
+    fun rules(cat: AiCatalog = _catalog.value, state: AiState = readState()): String =
+        rulesForProfile(prefs.aiProfileKey, cat, state)
+
+    private fun rulesForProfile(
+        profile: String,
+        cat: AiCatalog = _catalog.value,
+        state: AiState = readStateAt(profile),
+    ): String {
+        if (!prefs.aiEnabledAt(profile)) return ""
+        val selected = selectedAt(profile, cat)
         if (selected.isEmpty()) return ""
-        val chosen = selected.mapNotNull { id -> chosenFor(id, state, cat)?.let { id to it } }.toMap()
-        return AiLogic.rules(cat.services, selected, chosen, providers(cat))
+        val chosen = selected.mapNotNull { id -> chosenForProfile(profile, id, state, cat)?.let { id to it } }.toMap()
+        return AiLogic.rules(cat.services, selected, chosen, providersAt(profile, cat))
     }
+
+    /**
+     * Materialised rules for every known network: wifi base, mobile, remembered SSIDs and profiles
+     * with stored AI settings. Empty values are explicit disable markers (module must not inherit wifi).
+     */
+    fun rulesByProfile(cat: AiCatalog = _catalog.value): Map<String, String> =
+        prefs.aiProfileKeys().sorted().associateWith { key -> rulesForProfile(key, cat, readStateAt(key)) }
 
     fun selectService(serviceId: String, on: Boolean) {
         prefs.aiServices = if (on) prefs.aiServices + serviceId else prefs.aiServices - serviceId
@@ -157,14 +193,14 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
         else AiProbe.udp(provider.udp, domain, DOH_TIMEOUT)
     }
 
-    /** Resolver IPs of plain-UDP providers currently used by selected services (module exemptions). */
-    fun plainUpstreams(cat: AiCatalog = _catalog.value, state: AiState = readState()): String {
-        if (!prefs.aiEnabled) return ""
-        val selected = selected(cat)
-        val chosen = selected.mapNotNull { id -> chosenFor(id, state)?.let { id to it } }.toMap()
-        val byId = providers(cat).associateBy { it.id }
-        return chosen.values.mapNotNull { pid -> byId[pid]?.let { AiLogic.plainResolverIp(it) } }.distinct().joinToString(" ")
-    }
+    /**
+     * Plain-UDP resolver IPs from the catalog (module exemptions). They are advertised for every
+     * profile, so switching network cannot leave a newly selected plain resolver trapped by our
+     * own :53 redirect. Only real built-in endpoints can appear here, never user-supplied strings.
+     */
+    fun plainUpstreams(cat: AiCatalog = _catalog.value, state: AiState = readState()): String =
+        (cat.providers + listOfNotNull(customProviderAt(prefs.aiProfileKey))).mapNotNull { AiLogic.plainResolverIp(it) }
+            .distinct().joinToString(" ")
 
     /**
      * Verifies that the provider edge for one extra domain completes TLS with a certificate valid for
@@ -326,12 +362,13 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
         _checking.value = true
         _progress.value = context.getString(R.string.ai_progress_start)
         try {
+            val profile = prefs.aiProfileKey
             val cat = _catalog.value
-            val allProviders = providers(cat)
-            val services = cat.services.filter { it.id in selected(cat) }
+            val allProviders = providersAt(profile, cat)
+            val services = cat.services.filter { it.id in selectedAt(profile, cat) }
             if (services.isEmpty() || allProviders.isEmpty()) {
                 val empty = AiState(checkVersion = AiLogic.AI_CHECK_VERSION, checkedAt = System.currentTimeMillis(), services = emptyList())
-                saveState(empty)
+                saveState(empty, profile)
                 return empty
             }
             val totalPairs = services.size * allProviders.size
@@ -364,7 +401,7 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
                     results = list,
                     // best automatic choice; manual pins are applied by chosenFor()
                     chosen = AiLogic.chooseProvider(s.id, list, null),
-                    manual = overrides().containsKey(s.id),
+                    manual = overridesAt(profile).containsKey(s.id),
                 )
             }
             val state = AiState(
@@ -372,7 +409,7 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
                 checkedAt = System.currentTimeMillis(),
                 services = svcResults,
             )
-            saveState(state)
+            saveState(state, profile)
             return state
         } finally {
             _checking.value = false
