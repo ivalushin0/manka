@@ -11,10 +11,11 @@
 # Waits (up to 15 s) until dnsproxy has its UDP port open. Redirecting DNS to a port nobody
 # listens on yet makes Android mark the resolver broken, and it then stays unused for up to 30 min.
 dns_listening() {
-	_hex=$(printf ':%04X ' "$DNS_PORT")
+	_hex=$(printf ':%04X' "$DNS_PORT")
 	_i=0
 	while [ $_i -lt 60 ]; do
-		cat /proc/net/udp /proc/net/udp6 2>/dev/null | grep -q "$_hex" && return 0
+		awk -v h="$_hex" 'NR>1 && $2 ~ (h "$") { found=1; exit } END { exit !found }' \
+			/proc/net/udp /proc/net/udp6 2>/dev/null && return 0
 		is_running dns || return 1
 		sleep 0.25
 		_i=$((_i + 1))
@@ -31,7 +32,6 @@ dns_listening() {
 # where 57.144.245.32 answers 404 for Instagram, another address is picked instead.
 IG_EDGE_STATIC="57.144.248.34 57.144.244.34 57.144.172.34 57.144.244.1 31.13.72.36 57.144.245.32"
 IG_NAMES="i.instagram.com www.instagram.com graph.instagram.com instagram.c10r.instagram.com"
-IG_FALLBACK_EDGE=57.144.248.34
 IG_FIX=1
 
 instagram_probe_ok() {
@@ -70,8 +70,9 @@ setup_instagram_hosts() {
 	fi
 	if [ "$_ig" != "$_was" ] || { [ -z "$_ig" ] && [ -n "$_was" ]; }; then
 		log "instagram: $IG_NAMES -> ${_ig:-no reachable edge, plain DNS}"
-		stop_daemon dns
-		start_dnsproxy
+		# Tear down MANKA_DNS before restarting dnsproxy/aidns so Android never sees
+		# a closed local port and marks the resolver broken for 30 minutes.
+		restart_dns
 	fi
 	return 0
 }
@@ -80,7 +81,7 @@ start_dnsproxy() {
 	[ -x "$BIN/dnsproxy" ] || { log "dnsproxy missing, reinstall the module"; return 1; }
 	_lis=127.0.0.1
 	[ "$HOTSPOT" = 1 ] && _lis=0.0.0.0
-	_fb="https://1.1.1.1/dns-query https://94.140.14.14/dns-query"
+	_fb="https://8.8.8.8/dns-query https://1.1.1.1/dns-query https://94.140.14.14/dns-query"
 	# With Smart DNS on, the ordinary resolver must also run when the user chose system/plain DNS:
 	# Xray and TG WS Proxy resolve through it, and it must stay free of AI rules.
 	_doh="$DNS_DOH"
@@ -92,17 +93,17 @@ start_dnsproxy() {
 	# files (hundreds of thousands of lines) cost dnsproxy ~250 MB and seconds of CPU at every start.
 	# The only hosts file is a tiny generated one pinning Instagram's own names to a verified edge
 	# (written by setup_instagram_hosts, which probes once the engine runs, not from here).
-	_igen=false
+	_igen=none
 	_ighosts="$RUN/instagram.hosts"
-	[ -s "$_ighosts" ] && _igen=true
-	if [ "$_igen" = true ]; then
+	if [ -s "$_ighosts" ]; then
+		_igen=$(md5sum < "$_ighosts" | cut -d' ' -f1)
 		_igargs="--hosts-file-enabled=true --hosts-files=$_ighosts"
 	else
 		_igargs="--hosts-file-enabled=false"
 	fi
 	# the fallback list is part of the signature: a module update with new fallbacks restarts dnsproxy
-	_conf="$_lis $DNS_PORT $(printf '%s' "$_doh" | md5sum | cut -d' ' -f1) fb3 $_igen"
-	if is_running dns && [ "$(cat "$RUN/dns.conf" 2>/dev/null)" = "$_conf" ]; then
+	_conf="$_lis $DNS_PORT $(printf '%s' "$_doh" | md5sum | cut -d' ' -f1) fb4 $_igen"
+	if is_running dns && [ "$(cat "$RUN/dns.conf" 2>/dev/null)" = "$_conf" ] && dns_listening; then
 		return 0
 	fi
 	set --
@@ -117,8 +118,9 @@ start_dnsproxy() {
 	export SSL_CERT_DIR="${_cd#:}"
 	# the Go runtime keeps far more memory than a DNS forwarder needs (190 MB seen)
 	export GOMEMLIMIT=48MiB GOGC=50
-	start_daemon dns "$BIN/dnsproxy" "" -l "$_lis" -p "$DNS_PORT" --cache --cache-optimistic --timeout=2s \
-		--upstream-mode=parallel $_igargs "$@"
+	start_daemon dns "$BIN/dnsproxy" "" -l "$_lis" -p "$DNS_PORT" --cache --cache-optimistic --timeout=4s \
+		--upstream-mode=parallel --bootstrap=https://8.8.8.8/dns-query --bootstrap=https://1.1.1.1/dns-query \
+		$_igargs "$@"
 	if [ "$(await_daemon dns | tail -n1)" = ok ] && dns_listening; then
 		echo "$_conf" > "$RUN/dns.conf"
 		return 0
@@ -173,7 +175,10 @@ setup_dns() {
 		fi
 		for _ip in $AI_PLAIN; do
 			case "$_ip" in
-				*.*.*.*) ipt -t nat -A MANKA_DNS -d "$_ip" -p udp --dport 53 -j RETURN ;;
+				*.*.*.*)
+					ipt -t nat -A MANKA_DNS -d "$_ip" -p udp --dport 53 -j RETURN
+					ipt -t nat -A MANKA_DNS -d "$_ip" -p tcp --dport 53 -j RETURN
+					;;
 			esac
 		done
 		ipt -t nat -A MANKA_DNS -p udp --dport 53 -j REDIRECT --to-ports "$_local_port"
@@ -222,6 +227,40 @@ remove_dns() {
 	chain_del ipt nat MANKA_DNS OUTPUT
 	chain_del ipt filter MANKA_DNSF OUTPUT
 	chain_del ip6t filter MANKA_DNS6 OUTPUT
+}
+
+# Safe zero-blackhole restart of both dnsproxy instances (drops stale DoH sockets on network
+# switch or hosts update): removes MANKA_DNS before stopping daemons, then rebuilds everything.
+restart_dns() {
+	remove_dns
+	stop_ai_dns
+	stop_daemon dns
+	rm -f "$RUN/dns.conf" "$RUN/aidns.conf"
+	[ "$ENABLED" = 1 ] && setup_dns
+}
+
+# Periodic liveness check called from netwatch: if the redirected local DNS daemon vanished or
+# closed its socket, recover cleanly instead of leaving port 53 blackholed.
+dns_health_check() {
+	[ "$ENABLED" = 1 ] || return 0
+	[ -f "$RUN/testing" ] && return 0
+	if [ "$DNS_MODE" != doh ] && [ "$AI_DNS" != 1 ]; then
+		return 0
+	fi
+	if ! is_running dns || ! dns_listening; then
+		log "dns health: ordinary dnsproxy down, restarting"
+		restart_dns
+		return 0
+	fi
+	if [ "$AI_DNS" = 1 ]; then
+		_rules=$(ai_active_rules)
+		if [ -n "$_rules" ] && [ -s "$_rules" ]; then
+			if ! is_running aidns || ! ai_dns_listening; then
+				log "dns health: aidns down, restarting"
+				restart_ai_dns
+			fi
+		fi
+	fi
 }
 
 stop_dns() {

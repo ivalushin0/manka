@@ -260,7 +260,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                             selected = prefs.checkIntervalHours == h,
                             onClick = {
                                 prefs.checkIntervalHours = h
-                                HealthWorker.schedule(context, prefs)
+                                HealthWorker.schedule(context, prefs, replace = true)
                             },
                             shape = SegmentedButtonDefaults.itemShape(i, intervals.size),
                         ) { Text(if (h == 0) stringResource(R.string.off) else stringResource(R.string.hours_short, h)) }

@@ -57,6 +57,8 @@ for init in "$SRC"/Configs/*/init.json; do
 	type=$(jq -r '.type // empty' "$init" 2>/dev/null || true)
 	[ "$type" = configlist ] || continue
 	id=$(jq -r '.store_id' "$init")
+	# Retired kits hidden in StoreRepository.REMOVED_KITS (Flowseal 2.0.0 moved to CSZEFL004)
+	case "$id" in CSZEFL002) continue ;; esac
 	link=$(jq -r '.version_control_link' "$init")
 	repo=$(echo "$link" | sed -E 's#https://github.com/##; s#/+$##')
 	echo "== kit $id from $repo"

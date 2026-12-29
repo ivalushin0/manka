@@ -154,12 +154,12 @@ cmd_net_apply() {
 	stop_engine
 	select_profile "$_k"
 	start_engine
-	# the reachable Meta edge, Telegram's direct addresses and Xray's own connections belong to the
-	# old network; the proxy keeps its sockets of the old interface, so it is restarted as well
+	# the reachable Meta edge, Telegram's direct addresses, Xray and both dnsproxy instances keep
+	# sockets on the old interface — restart them cleanly with zero DNS blackhole window
+	restart_dns
 	setup_meta_soon
 	tgws_restart
 	restart_proxy
-	restart_ai_dns
 }
 
 cmd_stop() {
@@ -335,6 +335,7 @@ case "$1" in
 	tgws-port-owner) tgws_port_owner ;;
 	tgws-take-port) tgws_take_port ;;
 	meta-check) meta_check ;;
+	dns-check) dns_health_check ;;
 	test-start) shift; cmd_test_start "$@" ;;
 	test-stop) cmd_test_stop ;;
 	test-exclude)

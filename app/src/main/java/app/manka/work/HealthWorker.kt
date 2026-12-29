@@ -54,8 +54,10 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val netMismatch = (status.netType == "wifi" || status.netType == "mobile") &&
             runningKey.isNotEmpty() && runningKey != status.ownProfile
         val engineBroken = prefs.enabled && (!status.engineRunning || !status.rulesOk || netMismatch)
+        val dnsWanted = prefs.enabled && (status.values["dns_mode"] == "doh" || prefs.aiEnabled)
+        val dnsBroken = dnsWanted && status.values["dns_running"] != "1"
         val tgwsBroken = prefs.tgws && !status.tgwsRunning
-        if (engineBroken || tgwsBroken) {
+        if (engineBroken || dnsBroken || tgwsBroken) {
             app.applier.apply()
             status = Module.status()
         }
@@ -187,7 +189,7 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val NOTIFICATION_ID = 10
         private const val STORE_INTERVAL = 3 * 24 * 60 * 60 * 1000L
 
-        fun schedule(context: Context, prefs: Prefs) {
+        fun schedule(context: Context, prefs: Prefs, replace: Boolean = false) {
             val wm = WorkManager.getInstance(context)
             val hours = prefs.checkIntervalHours
             if (hours <= 0) {
@@ -198,7 +200,8 @@ class HealthWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(15, TimeUnit.MINUTES)
                 .build()
-            wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            val policy = if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP
+            wm.enqueueUniquePeriodicWork(NAME, policy, request)
         }
 
         fun notify(context: Context, text: String, id: Int = NOTIFICATION_ID) {

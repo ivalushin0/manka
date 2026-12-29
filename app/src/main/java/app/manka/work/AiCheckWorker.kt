@@ -15,9 +15,11 @@ import app.manka.core.Module
 import java.util.concurrent.TimeUnit
 
 /**
- * Background self-healing of the AI Smart DNS: every 30 minutes (and after the first 15 minutes)
- * re-probes the providers of the selected services, switches each service to the fastest working
- * one and applies the new rules. Does nothing when Smart DNS or the bypass is off.
+ * Background self-healing of AI Smart DNS matching PC Manka:
+ * - Every 15 minutes checks whether the active provider(s) are still healthy and immediately fails
+ *   over to a working backup if any dropped (without churning healthy providers).
+ * - Every 30 minutes (or when no current snapshot exists) runs a full sticky refresh across the
+ *   catalog so faster/recovered providers are discovered without 30-min dnsproxy restart churn.
  */
 class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -36,12 +38,33 @@ class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (!prefs.aiEnabled || !prefs.aiAutoCheck) return Result.success()
         // pick up a fresh provider/service catalog (at most once a day)
         runCatching { app.ai.refreshCatalog(false) }
-        val state = runCatching { app.ai.check() }.getOrElse { return Result.success() }
-        if (!state.isCurrent()) return Result.success()
-        // rewrite config + module start: aidns restarts only when its rules actually changed
-        runCatching { app.applier.apply() }
+
+        val prev = app.ai.readState()
+        val ageMs = System.currentTimeMillis() - prev.checkedAt
+        val stale = !prev.isCurrent() || prev.checkedAt <= 0L || ageMs >= FULL_REFRESH_MS
+        var shouldApply = false
+        if (!stale) {
+            val health = runCatching { app.ai.healthCheckAndFailover() }.getOrNull()
+            if (health != null) {
+                if (health.baselineDown) return Result.success()
+                if (health.changed) shouldApply = true
+                if (health.needsFullCheck) {
+                    val state = runCatching { app.ai.check() }.getOrElse { return Result.success() }
+                    if (state.isCurrent()) shouldApply = true
+                }
+            }
+        } else {
+            val state = runCatching { app.ai.check() }.getOrElse { return Result.success() }
+            if (!state.isCurrent()) return Result.success()
+            shouldApply = true
+        }
+        // rewrite config + module start only when rules/state changed or on full refresh
+        if (shouldApply) runCatching { app.applier.apply() }
+
+        val current = app.ai.readState()
+        if (!current.isCurrent()) return Result.success()
         val selected = app.ai.selected(app.ai.catalog.value)
-        val working = state.services.filter { it.serviceId in selected }.count { app.ai.chosenFor(it.serviceId, state) != null }
+        val working = current.services.filter { it.serviceId in selected }.count { app.ai.chosenFor(it.serviceId, current) != null }
         if (prefs.aiEnabled && prefs.aiEnabledAt(prefs.aiProfileKey) && working == 0) {
             HealthWorker.notify(applicationContext, applicationContext.getString(R.string.ai_notify_no_dns), NOTIFICATION_ID)
         } else if (working > 0) {
@@ -54,7 +77,8 @@ class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     companion object {
         private const val NAME = "ai_check"
         private const val NOTIFICATION_ID = 60
-        private const val MINUTES = 30L
+        private const val MINUTES = 15L
+        private const val FULL_REFRESH_MS = 30L * 60L * 1000L
 
         fun schedule(context: Context, prefs: app.manka.core.Prefs) {
             val wm = WorkManager.getInstance(context)
@@ -69,7 +93,8 @@ class AiCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(15, TimeUnit.MINUTES)
                 .build()
-            wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            // KEEP avoids resetting the 15-minute schedule every time the user opens the app or toggles a setting.
+            wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
         }
     }
 }

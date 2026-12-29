@@ -36,9 +36,11 @@ class Applier(
                 "! -name 'manka-exclude.txt' ! -name 'manka-subscriptions.txt' ! -name 'svc-*' " +
                 "! -name '$CUSTOM_LIST' ! -name '$LEGACY_NONE_LIST' ! -name '$BUILTIN_LIST' 2>/dev/null",
         ).out.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        // The built-in list holds domains observed to need DPI bypass on Russian networks even when
-        // a community subscription omits them (Cloudflare Workers). It is always materialised below.
-        listsOnlyTargets = (found + "${Paths.LISTS}/$BUILTIN_LIST").distinct().sorted()
+        // Only activate allowlist-only mode once at least one subscription list is installed.
+        // Restricting all bypass to the 1-domain built-in list on a fresh install silently broke
+        // YouTube/Discord/Instagram until a store subscription was manually downloaded.
+        listsOnlyTargets = if (found.isEmpty()) emptyList()
+        else (found + "${Paths.LISTS}/$BUILTIN_LIST").distinct().sorted()
     }
 
     fun engineConfig(engine: Engine, preset: Preset): EngineConfig {
@@ -130,10 +132,11 @@ class Applier(
         kv("PROXY_UIDS", "\"" + proxyUids.joinToString(" ") + "\"")
         kv("PROXY_PORT", ProxyConfig.PORT)
         // AI Smart DNS: a second dnsproxy; system :53 is redirected to it only while it is running.
-        // Rules are per network profile. AI_DNS=1 means at least one profile has usable rules; the
-        // module resolves the active network's own file (or explicit empty disable marker).
+        // Rules are per network profile. AI_DNS=1 whenever Smart DNS is enabled OR any profile has
+        // usable rules, so ordinary dns:10853 is started for baseline probing even on first enable
+        // under DNS_MODE=system/plain (aidns itself starts only when the active rules file is non-empty).
         val profileRules = aiProfiles()
-        val aiOn = profileRules.values.any { it.isNotBlank() }
+        val aiOn = prefs.aiEnabled || profileRules.values.any { it.isNotBlank() }
         kv("AI_DNS", if (aiOn) 1 else 0)
         kv("AI_DNS_PORT", AiProbe.AI_RESOLVER_PORT)
         // the app probes UDP DNS providers with raw sockets from its own uid; those queries and
@@ -264,7 +267,7 @@ class Applier(
                 before = "rm -rf $NEW_PROFILES",
                 after = "rm -rf ${Paths.PROFILES} && mv $NEW_PROFILES ${Paths.PROFILES}\n$proxyScript\n" +
                     "rm -rf $AI_PROFILES && mv $AI_PROFILES_NEW $AI_PROFILES 2>/dev/null || true\n" +
-                    "$cleanServiceLists\nrm -f ${Paths.LISTS}/$CUSTOM_LIST ${Paths.LISTS}/$LEGACY_NONE_LIST\nexcludeListScript()",
+                    "$cleanServiceLists\nrm -f ${Paths.LISTS}/$CUSTOM_LIST ${Paths.LISTS}/$LEGACY_NONE_LIST\n${excludeListScript()}",
             )
         } finally {
             proxy?.delete()

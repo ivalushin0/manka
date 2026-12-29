@@ -210,9 +210,13 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
             if (prefs.enabled && status.usable) ServiceStatusCard(vm, nav, prefsVersion)
 
             // ---- AI services: a visible entry to the separate Smart DNS tab
-            val aiState = remember(prefsVersion) { vm.ai.readState() }
-            val aiSelected = remember(prefsVersion) { vm.ai.selected() }
-            val aiWorking = remember(prefsVersion, aiState) { aiSelected.count { vm.ai.chosenFor(it, aiState) != null } }
+            val aiState by vm.ai.state.collectAsState()
+            val aiRevision by vm.ai.revision.collectAsState()
+            val aiCatalog by vm.ai.catalog.collectAsState()
+            val aiSelected = remember(prefsVersion, aiRevision, aiCatalog) { vm.ai.selected(aiCatalog) }
+            val aiWorking = remember(prefsVersion, aiRevision, aiCatalog, aiState) {
+                aiSelected.count { vm.ai.chosenFor(it, aiState, aiCatalog) != null }
+            }
             val aiOn = prefs.aiEnabled
             val aiSub = when {
                 !aiOn -> stringResource(R.string.ai_home_off)

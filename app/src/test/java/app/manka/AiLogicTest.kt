@@ -143,6 +143,16 @@ class AiLogicTest {
         assertEquals("slow", AiLogic.chooseProvider("gemini", results, "slow"))
         assertNull(AiLogic.chooseProvider("gemini", results, "dead"))
         assertNull(AiLogic.chooseProvider("gemini", listOf(results[1]), null))
+
+        // Sticky hysteresis: keeps working current on small jitter, switches on >=35% AND >=350ms win,
+        // and immediately fails over when current dies.
+        val jitter = listOf(
+            AiProviderResult("cur", ok = true, latencyMs = 300, coverage = 3, total = 3),
+            AiProviderResult("slightly_faster", ok = true, latencyMs = 220, coverage = 3, total = 3),
+        )
+        assertEquals("cur", AiLogic.chooseProviderSticky("gemini", jitter, null, "cur"))
+        assertEquals("fast", AiLogic.chooseProviderSticky("gemini", results, null, "slow"))
+        assertEquals("fast", AiLogic.chooseProviderSticky("gemini", results, null, "dead"))
     }
 
     @Test

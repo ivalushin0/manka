@@ -182,7 +182,7 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
 
     private fun baseline(domain: String, cache: ConcurrentHashMap<String, List<String>>): List<String>? {
         cache[domain]?.let { if (it.isNotEmpty()) return it }
-        val r = AiProbe.localBaseline(domain, 2000) ?: return null
+        val r = AiProbe.localBaseline(domain, 4500) ?: return null
         if (r.rcode != 0 || r.addresses.isEmpty()) return null
         cache[domain] = r.addresses
         return r.addresses
@@ -354,6 +354,133 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
             )
         }
 
+    /** Outcome of a lightweight active-provider liveness check + immediate failover. */
+    data class HealthResult(
+        val checked: Boolean = false,
+        val changed: Boolean = false,
+        val baselineDown: Boolean = false,
+        val needsFullCheck: Boolean = false,
+        val working: Int = 0,
+        val total: Int = 0,
+    )
+
+    /**
+     * Lightweight liveness probe of only the currently active Smart DNS provider(s), matching PC
+     * Manka's active health/failover loop:
+     * - If the ordinary baseline resolver is unavailable, aborts without overwriting healthy state.
+     * - If all active providers are still healthy, makes 0 rule changes and does not restart aidns.
+     * - If any active provider failed (or a selected service has no chosen provider), tests cached
+     *   backup providers sorted by latency first, then remaining catalog providers, and fails over
+     *   immediately.
+     */
+    suspend fun healthCheckAndFailover(): HealthResult {
+        if (!mutex.tryLock()) return HealthResult(checked = false)
+        try {
+            val profile = prefs.aiProfileKey
+            val cat = _catalog.value
+            val selectedIds = selectedAt(profile, cat)
+            val services = cat.services.filter { it.id in selectedIds }
+            if (services.isEmpty()) return HealthResult(checked = true, total = 0)
+
+            val prev = readStateAt(profile)
+            if (!prev.isCurrent() || prev.services.isEmpty()) {
+                return HealthResult(checked = false, needsFullCheck = true, total = services.size)
+            }
+            val baselineOk = withContext(Dispatchers.IO) { AiProbe.localBaseline("example.com", 4500) }
+                .let { it != null && it.rcode == 0 && it.addresses.isNotEmpty() }
+            if (!baselineOk) {
+                return HealthResult(checked = false, baselineDown = true, total = services.size)
+            }
+
+            val allProviders = providersAt(profile, cat)
+            val byProviderId = allProviders.associateBy { it.id }
+            val overrides = overridesAt(profile)
+            val cache = ConcurrentHashMap<String, List<String>>()
+
+            // Probe only currently active (service -> chosen provider) pairs in parallel.
+            val activeChecks = coroutineScope {
+                services.map { s ->
+                    val activeId = chosenForProfile(profile, s.id, prev, cat)
+                    val provider = activeId?.let { byProviderId[it] }
+                    async(Dispatchers.IO) {
+                        val res = provider?.let { probePairSafe(s, it, cache) }
+                        Triple(s, activeId, res)
+                    }
+                }.awaitAll()
+            }
+
+            val failed = activeChecks.filter { (_, activeId, res) -> activeId == null || res == null || !res.ok }
+            if (failed.isEmpty()) {
+                // Every active provider is still healthy: keep existing state and avoid aidns restart.
+                return HealthResult(checked = true, changed = false, working = services.size, total = services.size)
+            }
+
+            val updatedByService = prev.services.associateBy { it.serviceId }.toMutableMap()
+            var anyChanged = false
+
+            for ((service, failedId, failedRes) in failed) {
+                val oldSvc = updatedByService[service.id]
+                val resultsByPid = (oldSvc?.results.orEmpty()).associateBy { it.providerId }.toMutableMap()
+                if (failedId != null && failedRes != null) {
+                    resultsByPid[failedId] = failedRes
+                }
+
+                val manualPin = overrides[service.id]
+                var newChosen: String? = null
+                if (manualPin == null) {
+                    // Failover order: previously-working cached backups (fastest first), then remaining catalog providers.
+                    val cachedBackups = oldSvc?.results.orEmpty()
+                        .filter { it.ok && it.providerId != failedId }
+                        .sortedBy { it.latencyMs }
+                        .mapNotNull { byProviderId[it.providerId] }
+                        .filter { AiLogic.supports(it, service.id) }
+                    val triedIds = HashSet<String>().apply { if (failedId != null) add(failedId) }
+                    val rest = allProviders.filter { it.id !in triedIds && cachedBackups.none { b -> b.id == it.id } && AiLogic.supports(it, service.id) }
+                    for (candidate in cachedBackups + rest) {
+                        val r = withContext(Dispatchers.IO) { probePairSafe(service, candidate, cache) }
+                        resultsByPid[candidate.id] = r
+                        if (r.ok) {
+                            newChosen = candidate.id
+                            break
+                        }
+                    }
+                }
+
+                val orderedResults = allProviders.map { p ->
+                    resultsByPid[p.id]
+                        ?: AiProviderResult(providerId = p.id, ok = false, total = AiLogic.probeDomains(service).size, error = "не проверялся")
+                }
+                val resolvedChosen = newChosen ?: AiLogic.chooseProviderSticky(service.id, orderedResults, null, oldSvc?.chosen)
+                if (resolvedChosen != oldSvc?.chosen || failedRes != null) anyChanged = true
+                updatedByService[service.id] = AiServiceResult(
+                    serviceId = service.id,
+                    results = orderedResults,
+                    chosen = resolvedChosen,
+                    manual = manualPin != null,
+                )
+            }
+
+            val mergedServices = services.map { s ->
+                updatedByService[s.id] ?: AiServiceResult(serviceId = s.id)
+            } + prev.services.filter { ps -> services.none { it.id == ps.serviceId } }
+            val nextState = prev.copy(
+                checkVersion = AiLogic.AI_CHECK_VERSION,
+                checkedAt = System.currentTimeMillis(),
+                services = mergedServices,
+            )
+            saveState(nextState, profile)
+            val working = services.count { chosenForProfile(profile, it.id, nextState, cat) != null }
+            return HealthResult(
+                checked = true,
+                changed = anyChanged,
+                working = working,
+                total = services.size,
+            )
+        } finally {
+            mutex.unlock()
+        }
+    }
+
     /**
      * Probes every provider for every selected service, picks the best per service and stores the state.
      * A second call while a check is running returns the previous state instead of starting another run.
@@ -366,10 +493,11 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
             // The comparison baseline is served by Manka's ordinary resolver. During a module restart,
             // manual stop or DNS outage it is absent; treating that as "every provider died" would
             // overwrite a healthy per-network snapshot and raise a false "no working DNS" alert.
-            val baselineOk = withContext(Dispatchers.IO) { AiProbe.localBaseline("example.com", 2500) }
+            val baselineOk = withContext(Dispatchers.IO) { AiProbe.localBaseline("example.com", 4500) }
                 .let { it != null && it.rcode == 0 && it.addresses.isNotEmpty() }
             if (!baselineOk) throw java.io.IOException("обычный DNS 10853 недоступен — проверьте, что обход и DNS запущены")
             val profile = prefs.aiProfileKey
+            val prevState = readStateAt(profile)
             val cat = _catalog.value
             val allProviders = providersAt(profile, cat)
             val services = cat.services.filter { it.id in selectedAt(profile, cat) }
@@ -403,11 +531,12 @@ class AiManager(private val context: Context, private val prefs: Prefs) {
                     resultMap[s.id]?.firstOrNull { it.providerId == p.id }
                         ?: AiProviderResult(providerId = p.id, ok = false, total = AiLogic.probeDomains(s).size, error = "не проверялся")
                 }
+                val prevChosen = prevState.service(s.id)?.chosen
                 AiServiceResult(
                     serviceId = s.id,
                     results = list,
-                    // best automatic choice; manual pins are applied by chosenFor()
-                    chosen = AiLogic.chooseProvider(s.id, list, null),
+                    // Sticky selection avoids 30-min churn on small latency jitter while failing over on outage.
+                    chosen = AiLogic.chooseProviderSticky(s.id, list, null, prevChosen),
                     manual = overridesAt(profile).containsKey(s.id),
                 )
             }

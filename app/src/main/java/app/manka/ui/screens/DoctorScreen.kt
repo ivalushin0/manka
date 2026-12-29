@@ -33,6 +33,7 @@ import app.manka.BuildConfig
 import app.manka.R
 import app.manka.core.DoctorExport
 import app.manka.core.Engine
+import app.manka.core.LogSanitizer
 import app.manka.core.Module
 import app.manka.ui.Hint
 import app.manka.ui.HintStyle
@@ -83,6 +84,9 @@ fun DoctorScreen(vm: MainViewModel, onBack: () -> Unit) {
         else -> "—"
     }
     val dnsUp = status.values["dns_running"] == "1"
+    val aiDnsUp = status.values["ai_dns_running"] == "1"
+    val dnsRawMode = status.values["dns_mode"].orEmpty()
+    val dnsNeedsLocal = dnsRawMode == "doh" || prefs.aiEnabled
     val ok = stringResource(R.string.doctor_ok)
     val off = stringResource(R.string.doctor_off)
     val no = stringResource(R.string.doctor_no)
@@ -125,14 +129,22 @@ fun DoctorScreen(vm: MainViewModel, onBack: () -> Unit) {
         ),
         Check(
             stringResource(R.string.doctor_dns),
-            "$dnsMode · 127.0.0.1:10853 " + if (dnsUp) "ok" else "—",
+            buildString {
+                append(dnsMode)
+                if (dnsNeedsLocal) append(" · :10853 ").append(if (dnsUp) "ok" else "—")
+                if (prefs.aiEnabled) append(" · AI :10854 ").append(if (aiDnsUp) "ok" else "—")
+            },
             when {
-                status.values["dns_mode"] == "system" -> Health.Warn
+                !dnsNeedsLocal && dnsRawMode == "system" -> Health.Warn
+                !dnsNeedsLocal && dnsRawMode == "plain" -> Health.Ok
+                prefs.aiEnabled && (!dnsUp || !aiDnsUp) -> Health.Bad
                 dnsUp -> Health.Ok
                 else -> Health.Bad
             },
             when {
-                status.values["dns_mode"] == "system" -> off
+                !dnsNeedsLocal && dnsRawMode == "system" -> off
+                !dnsNeedsLocal && dnsRawMode == "plain" -> ok
+                prefs.aiEnabled && (!dnsUp || !aiDnsUp) -> no
                 dnsUp -> ok
                 else -> no
             },
@@ -194,15 +206,17 @@ fun DoctorScreen(vm: MainViewModel, onBack: () -> Unit) {
         else -> StatusColors.ok
     }
 
-    fun report(): String = buildString {
-        appendLine("Manka ${BuildConfig.VERSION_NAME} · module ${status.version}")
-        appendLine("--- status")
-        status.values.toSortedMap().forEach { (k, v) -> appendLine("$k=$v") }
-        if (!probe.isNullOrBlank()) {
-            appendLine("--- tgws-probe")
-            appendLine(probe)
-        }
-    }
+    fun report(): String = LogSanitizer.redact(
+        buildString {
+            appendLine("Manka ${BuildConfig.VERSION_NAME} · module ${status.version}")
+            appendLine("--- status")
+            status.values.toSortedMap().forEach { (k, v) -> appendLine("$k=$v") }
+            if (!probe.isNullOrBlank()) {
+                appendLine("--- tgws-probe")
+                appendLine(probe)
+            }
+        },
+    )
 
     ScreenScaffold(
         title = stringResource(R.string.doctor_title),

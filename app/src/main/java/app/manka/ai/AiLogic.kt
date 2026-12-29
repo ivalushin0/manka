@@ -175,12 +175,35 @@ object AiLogic {
      * Best provider for a service: a manual pin wins if it is among the working results; otherwise the
      * working provider with the lowest latency (the catalog order breaks ties).
      */
-    fun chooseProvider(serviceId: String, results: List<AiProviderResult>, override: String?): String? {
+    fun chooseProvider(serviceId: String, results: List<AiProviderResult>, override: String?): String? =
+        chooseProviderSticky(serviceId, results, override, null)
+
+    /**
+     * Hysteresis-aware provider selection matching PC Manka:
+     * keeps [current] while it is still working unless the fastest challenger is BOTH at least 35%
+     * faster and at least 350 ms faster. Eliminates 30-minute dnsproxy restart churn on normal jitter
+     * while failing over immediately when the current provider drops.
+     */
+    fun chooseProviderSticky(
+        serviceId: String,
+        results: List<AiProviderResult>,
+        override: String?,
+        current: String?,
+    ): String? {
         val working = results.filter { it.ok }.sortedBy { it.latencyMs }
         if (override != null) {
             return working.firstOrNull { it.providerId == override }?.providerId
         }
-        return working.firstOrNull()?.providerId
+        val best = working.firstOrNull() ?: return null
+        if (!current.isNullOrBlank()) {
+            val cur = working.firstOrNull { it.providerId == current }
+            if (cur != null) {
+                val muchFaster = best.latencyMs * 100L <= cur.latencyMs * 65L &&
+                    cur.latencyMs - best.latencyMs >= 350L
+                return if (muchFaster) best.providerId else cur.providerId
+            }
+        }
+        return best.providerId
     }
 
     /** One dnsproxy rule per selected service that has a working/manual provider. */

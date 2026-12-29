@@ -12,6 +12,7 @@ import java.net.URL
 import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlin.random.Random
@@ -138,7 +139,7 @@ object AiProbe {
     }
 
     /** Asks the module's ordinary (non-AI) resolver on localhost; null when it is not running. */
-    fun localBaseline(domain: String, timeoutMs: Int = 2000): DnsAnswer? {
+    fun localBaseline(domain: String, timeoutMs: Int = 4500): DnsAnswer? {
         val started = System.nanoTime()
         val id = Random.nextInt(1, 65535)
         val query = DnsWire.buildQuery(domain, id)
@@ -197,10 +198,12 @@ object AiProbe {
         return out.toString("ISO-8859-1")
     }
 
-    private fun readUntil(input: InputStream, max: Int, stop: (String) -> Boolean, deadlineMs: Long): String {
+    private fun readUntil(input: InputStream, max: Int, stopNeedle: String?, deadlineMs: Long): String {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(4096)
         var left = max
+        val overlap = (stopNeedle?.length ?: 0) + 8
+        var tail = ""
         while (left > 0) {
             // a provider that drips bytes slowly must not keep a probe (and the whole check) busy forever
             if (System.currentTimeMillis() > deadlineMs) throw IOException("HTTPS body timeout")
@@ -208,7 +211,11 @@ object AiProbe {
             if (n <= 0) break
             out.write(buf, 0, n)
             left -= n
-            if (stop(out.toString("UTF-8"))) break
+            if (stopNeedle != null) {
+                val window = tail + String(buf, 0, n, Charsets.UTF_8)
+                if (window.contains(stopNeedle, ignoreCase = true)) break
+                tail = if (window.length > overlap) window.substring(window.length - overlap) else window
+            }
         }
         return out.toString("UTF-8")
     }
@@ -266,6 +273,12 @@ object AiProbe {
             raw.connect(InetSocketAddress(target, 443), timeoutMs)
             socket = raw
             raw.startHandshake()
+            // Because we connect by raw IP literal, endpoint identification is disabled above and
+            // must be explicitly verified against the intended SNI hostname so a shared edge with
+            // a wrong-host certificate is rejected instead of accepted.
+            if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(cleanHost, raw.session)) {
+                throw SSLPeerUnverifiedException("TLS certificate mismatch for $cleanHost")
+            }
             val req = "GET $path HTTP/1.1\r\nHost: $cleanHost\r\n" +
                 "User-Agent: Mozilla/5.0 (Linux; Android 15; Manka) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\r\n" +
                 "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n" +
@@ -287,7 +300,7 @@ object AiProbe {
                 }
                 "trace" -> {
                     skipHeaders(input)
-                    val body = readUntil(input, 4096, { false }, bodyDeadline)
+                    val body = readUntil(input, 4096, null, bodyDeadline)
                     val loc = Regex("""(?:^|\n)loc=([A-Za-z]{2})""").find(body)
                         ?.groupValues?.get(1)?.uppercase(Locale.US).orEmpty()
                     val ok = code == 200 && loc.isNotEmpty() && loc != "RU"
@@ -301,7 +314,7 @@ object AiProbe {
                     // Gemini/Grok are large SPAs: the <title> sits around 0.84 MB into the page (after the
                     // inline scripts), so a small cap misclassified working DNS providers as "no title".
                     skipHeaders(input)
-                    val body = readUntil(input, 2 * 1024 * 1024, { it.contains("</title>", ignoreCase = true) }, bodyDeadline)
+                    val body = readUntil(input, 2 * 1024 * 1024, "</title>", bodyDeadline)
                     val title = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
                         .find(body)?.groupValues?.getOrNull(1)?.let(::cleanTitle).orEmpty()
                     val ok = code == 200 && (expect.isBlank() || title.contains(expect, ignoreCase = true))

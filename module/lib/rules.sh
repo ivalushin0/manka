@@ -216,6 +216,8 @@ setup_guard() {
 	ipt -t filter -A MANKA_GUARD -p tcp --dport "$BYEDPI_PORT" -j DROP
 	ipt -t filter -A MANKA_GUARD -p tcp --dport "$DNS_PORT" -j DROP
 	ipt -t filter -A MANKA_GUARD -p udp --dport "$DNS_PORT" -j DROP
+	ipt -t filter -A MANKA_GUARD -p tcp --dport "$AI_DNS_PORT" -j DROP
+	ipt -t filter -A MANKA_GUARD -p udp --dport "$AI_DNS_PORT" -j DROP
 	return 0
 }
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds / fetches native binaries for the Manka module.
 #   scripts/build-natives.sh <out_dir>
-# Needs: ANDROID_NDK_HOME, gh (authenticated via GH_TOKEN), cargo + rustup, jq, unzip.
-# Optional pins: ZAPRET_TAG, ZAPRET2_TAG, BYEDPI_TAG, TGWS_TAG (default: latest release).
+# Needs: ANDROID_NDK_HOME, gh (authenticated via GH_TOKEN), go, jq, unzip.
+# Optional pins: ZAPRET_TAG, ZAPRET2_TAG, BYEDPI_TAG (default: latest release).
 set -euo pipefail
 
 OUT=$(realpath -m "${1:-build/natives}")
@@ -82,28 +82,6 @@ build_byedpi() {
 	done
 }
 
-# ------------------------------------------------------------------ tg-ws-proxy-rs (built with cargo-ndk)
-build_tgws() {
-	local tag=${TGWS_TAG:-}
-	[ -n "$tag" ] || tag=$(latest_tag valnesfjord/tg-ws-proxy-rs)
-	echo "== valnesfjord/tg-ws-proxy-rs $tag"
-	echo "tg-ws-proxy-rs=$tag" >> "$versions_file"
-	local src="$WORK/tg-ws-proxy-rs"
-	rm -rf "$src"
-	git clone --depth 1 --branch "$tag" https://github.com/valnesfjord/tg-ws-proxy-rs.git "$src"
-	(
-		cd "$src"
-		# the pinned toolchain from rust-toolchain.toml is installed on first use
-		rustup show active-toolchain || rustup toolchain install
-		rustup target add aarch64-linux-android armv7-linux-androideabi
-		command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
-		CARGO_TARGET_DIR="$WORK/cargo-target" cargo ndk -t arm64-v8a -t armeabi-v7a --platform "$API" \
-			build --release --locked --bin tg-ws-proxy
-	)
-	install -m 755 "$WORK/cargo-target/aarch64-linux-android/release/tg-ws-proxy" "$OUT/libs/arm64-v8a/tg-ws-proxy"
-	install -m 755 "$WORK/cargo-target/armv7-linux-androideabi/release/tg-ws-proxy" "$OUT/libs/armeabi-v7a/tg-ws-proxy"
-}
-
 # ------------------------------------------------------------------ dnsproxy (official static Go builds, Apache-2.0)
 fetch_dnsproxy() {
 	local tag=${DNSPROXY_TAG:-}
@@ -163,7 +141,6 @@ build_tgws_core() {
 fetch_zapret bol-van/zapret "${ZAPRET_TAG:-}" nfqws
 fetch_zapret bol-van/zapret2 "${ZAPRET2_TAG:-}" nfqws2
 build_byedpi
-build_tgws
 build_tgws_core
 fetch_dnsproxy
 fetch_xray

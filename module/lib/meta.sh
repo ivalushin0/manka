@@ -4,7 +4,6 @@
 
 remove_meta() {
 	chain_del ipt nat MANKA_META OUTPUT
-	chain_del ipt nat MANKA_METAP PREROUTING
 	chain_del ip6t filter MANKA_META6 OUTPUT
 	rm -f "$RUN/meta_ip"
 }
@@ -18,8 +17,8 @@ meta_edge_ok() {
 		_code=$(su "${TGWS_UID:-2000}" -G 3003 -c \
 			"curl -s -o /dev/null -m 8 -w '%{http_code}' --connect-to ::$1: https://g.whatsapp.net/" 2>/dev/null)
 		case "$_code" in
-			""|000) return 1 ;;
-			*) return 0 ;;
+			2*|3*) return 0 ;;
+			*) return 1 ;;
 		esac
 	fi
 	timeout 4 nc -z -w 3 "$1" 443 >/dev/null 2>&1
@@ -77,12 +76,20 @@ setup_meta_soon() {
 # The edge can die during the day (the ISP cuts another address): re-pick it when it stops answering
 # WhatsApp TLS. Called from the periodic check, so WhatsApp recovers without a network change.
 meta_check() {
-	[ "$META_FIX" = 1 ] && [ -n "$META_UIDS" ] || return 0
 	[ "$ENGINE" = byedpi ] && return 0
 	# during a selection the checker is outside the main queue, the TLS test would be misleading
 	[ -f "$RUN/testing" ] && return 0
-	_cur=$(cat "$RUN/meta_ip" 2>/dev/null)
-	[ -n "$_cur" ] && meta_edge_ok "$_cur" && return 0
-	log "meta: edge ${_cur:-none} no longer answers WhatsApp, re-picking"
-	setup_meta
+	if [ "$META_FIX" = 1 ] && [ -n "$META_UIDS" ]; then
+		_cur=$(cat "$RUN/meta_ip" 2>/dev/null)
+		if [ -z "$_cur" ] || ! meta_edge_ok "$_cur"; then
+			log "meta: edge ${_cur:-none} no longer answers WhatsApp, re-picking"
+			setup_meta
+		fi
+	fi
+	if [ "$IG_FIX" = 1 ]; then
+		_ig=$(head -n1 "$RUN/instagram.hosts" 2>/dev/null | awk '{print $1}')
+		if [ -z "$_ig" ] || ! instagram_probe_ok "$_ig"; then
+			setup_instagram_hosts
+		fi
+	fi
 }

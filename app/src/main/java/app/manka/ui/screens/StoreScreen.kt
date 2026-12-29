@@ -144,10 +144,10 @@ private fun MankaListsCard(vm: MainViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_PARAMETER") version: Int, enabled: Boolean) {
+private fun StoreItemCard(vm: MainViewModel, item: StoreItem, version: Int, enabled: Boolean) {
     val context = LocalContext.current
     var more by remember { mutableStateOf(false) }
-    var installed by remember(item.storeId) { mutableStateOf(vm.store.installedVersion(item)) }
+    val installed = remember(item.storeId, version) { vm.store.installedVersion(item) }
     var available by remember(item.storeId) { mutableStateOf<String?>(null) }
     var checking by remember(item.storeId) { mutableStateOf(false) }
     var checkFailed by remember(item.storeId) { mutableStateOf(false) }
@@ -156,7 +156,7 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
 
     // What the store has now: one GitHub API call per installed kit (not for the list subscriptions,
     // their version is "latest" by design)
-    LaunchedEffect(item.storeId, refresh) {
+    LaunchedEffect(item.storeId, installed, refresh) {
         if (item.support == StoreItem.Support.INSTALL && !subscription && installed != null) {
             checking = true
             checkFailed = false
@@ -164,6 +164,10 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
             val result = runCatching { vm.store.latestRelease(item).tag }
             available = result.getOrNull()
             checkFailed = result.isFailure
+            checking = false
+        } else if (installed == null) {
+            available = null
+            checkFailed = false
             checking = false
         }
     }
@@ -215,8 +219,6 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                                 vm.store.install(item)
                                 vm.say(R.string.store_installed, item.shortName)
                             }
-                            installed = vm.store.installedVersion(item)
-                            refresh++
                         }) { Text(stringResource(R.string.install)) }
                     } else {
                         // "Update" only when the store really has a newer version: a button that is
@@ -227,9 +229,6 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                                     vm.store.install(item)
                                     vm.say(R.string.store_updated, item.shortName)
                                 }
-                                installed = vm.store.installedVersion(item)
-                                available = installed
-                                refresh++
                             }) {
                                 Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text(stringResource(R.string.store_update_to, avail), modifier = Modifier.padding(start = 8.dp))
@@ -237,8 +236,6 @@ private fun StoreItemCard(vm: MainViewModel, item: StoreItem, @Suppress("UNUSED_
                         }
                         TextButton(enabled = enabled, onClick = {
                             vm.op { vm.store.remove(item) }
-                            installed = null
-                            available = null
                         }) { Text(stringResource(R.string.delete)) }
                     }
                 }

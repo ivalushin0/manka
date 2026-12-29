@@ -17,13 +17,19 @@ netwatch() {
 	_last=$(net_sig)
 	_nt=0
 	_nm=0
+	_nd=0
 	while :; do
 		sleep 10
 		[ -f "$RUN/testing" ] && continue
-		# blocks change on the same network too: Telegram's direct addresses every 30 min,
-		# WhatsApp edges every 5 min (an edge dies more often and WhatsApp has no other way)
+		# blocks change on the same network too: DNS liveness every 60 s, WhatsApp/Instagram
+		# edges every 5 min, Telegram's direct addresses every 30 min
 		_nt=$((_nt + 1))
 		_nm=$((_nm + 1))
+		_nd=$((_nd + 1))
+		if [ $_nd -ge 6 ]; then
+			_nd=0
+			sh "$SELF" dns-check </dev/null >/dev/null 2>&1
+		fi
 		if [ $_nt -ge 180 ]; then
 			_nt=0
 			sh "$SELF" tgws-check </dev/null >/dev/null 2>&1

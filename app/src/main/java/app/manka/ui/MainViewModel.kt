@@ -124,9 +124,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val s = _status.value
             // First visit to mobile / a particular SSID inherits the wifi configuration. Its provider
             // results cannot be inherited, so when auto-check is on, measure this network right away.
+            // If this profile already has a current snapshot, run a fast liveness check + failover on
+            // network change so a dead provider switches over without waiting for the 15-min worker.
             if (aiProfileChanged && s.usable && prefs.enabled) {
                 if (prefs.aiEnabled && prefs.aiAutoCheck && !app.ai.readState().isCurrent()) aiCheck()
-                else if (prefs.enabled) apply() // rewrite per-network rule files for the newly active profile
+                else {
+                    apply()
+                    if (prefs.aiEnabled && prefs.aiAutoCheck) aiHealthFailover()
+                }
             }
             if (s.values["testing"] == "1" && !autoSelector.busy) {
                 // a killed app leaves the module in test mode: the main engine stays stopped, so every
@@ -314,7 +319,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- AI Smart DNS (separate from the Xray proxy; see app.manka.ai)
 
-    /** Enables/disables Smart DNS; enabling probes providers first. */
+    /** Enables/disables Smart DNS; enabling first ensures ordinary dns:10853 is up, then probes. */
     fun aiToggle(on: Boolean) {
         if (!on) {
             prefs.aiEnabled = false
@@ -334,7 +339,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.aiEnabled = true
         app.ai.touch()
         AiCheckWorker.schedule(app, prefs)
-        aiCheck()
+        if (app.ai.checking.value) return
+        app.appScope.launch {
+            try {
+                // Ensure ordinary dns:10853 is started (needed for baseline even under system/plain DNS).
+                if (_status.value.values["dns_running"] != "1") {
+                    _status.value = app.applier.apply()
+                }
+                app.ai.check()
+                _status.value = app.applier.apply()
+                StatusNotifier.update(app, _status.value)
+            } catch (e: Exception) {
+                say(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** Fast active-provider health check + immediate failover if the chosen provider dropped. */
+    fun aiHealthFailover() {
+        if (!prefs.enabled || !prefs.aiEnabled || app.ai.checking.value) return
+        app.appScope.launch {
+            runCatching {
+                val res = app.ai.healthCheckAndFailover()
+                if (res.needsFullCheck) {
+                    app.ai.check()
+                    _status.value = app.applier.apply()
+                    StatusNotifier.update(app, _status.value)
+                } else if (res.changed) {
+                    _status.value = app.applier.apply()
+                    StatusNotifier.update(app, _status.value)
+                }
+            }
+        }
     }
 
     /** Probes all providers for the selected services and applies the new rules. */
@@ -346,9 +382,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (app.ai.checking.value) return
         app.appScope.launch {
             try {
+                if (_status.value.values["dns_running"] != "1") {
+                    _status.value = app.applier.apply()
+                }
                 app.ai.check()
-                app.applier.apply()
-                _status.value = Module.status()
+                _status.value = app.applier.apply()
                 StatusNotifier.update(app, _status.value)
             } catch (e: Exception) {
                 say(e.message ?: e.javaClass.simpleName)
@@ -358,18 +396,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun aiSelectService(serviceId: String, on: Boolean) {
         app.ai.selectService(serviceId, on)
-        if (prefs.aiEnabled) aiCheck()
+        if (!prefs.aiEnabled) return
+        val state = app.ai.readState()
+        if (!on || (state.isCurrent() && state.service(serviceId) != null)) apply() else aiCheck()
     }
 
     fun aiSelectAll(ids: Set<String>) {
         prefs.aiServices = ids
         app.ai.touch()
-        if (prefs.aiEnabled) aiCheck()
+        if (!prefs.aiEnabled) return
+        val state = app.ai.readState()
+        if (state.isCurrent() && ids.all { state.service(it) != null }) apply() else aiCheck()
     }
 
     fun aiSetOverride(serviceId: String, providerId: String?) {
         app.ai.setOverride(serviceId, providerId)
-        if (prefs.aiEnabled) aiCheck()
+        if (!prefs.aiEnabled) return
+        val state = app.ai.readState()
+        val alreadyProbed = state.isCurrent() &&
+            (providerId == null || state.result(serviceId, providerId) != null)
+        if (alreadyProbed) apply() else aiCheck()
     }
 
     fun aiSaveCustomProvider(name: String, doh: String) {
@@ -379,7 +425,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun aiClearCustomProvider() {
         app.ai.clearCustomProvider()
-        if (prefs.aiEnabled) aiCheck()
+        if (!prefs.aiEnabled) return
+        if (app.ai.readState().isCurrent()) apply() else aiCheck()
     }
 
     fun aiSetAutoCheck(on: Boolean) {

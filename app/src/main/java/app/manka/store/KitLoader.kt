@@ -80,7 +80,10 @@ object KitLoader {
         val native = files.mapNotNull { f ->
             val o = runCatching { json.parseToJsonElement(f.readText()).jsonObject }.getOrNull() ?: return@mapNotNull null
             val meta = o["meta"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            if (!meta.startsWith("IC:") && !meta.startsWith("UC:")) return@mapNotNull null
+            // Accept both standard (IC:/UC:) and prepared (pIC:/pUC:) CDPIUI kit formats (e.g. Flowseal 2.0.0 CSZEFL004).
+            if (!meta.startsWith("IC:") && !meta.startsWith("UC:") &&
+                !meta.startsWith("pIC:") && !meta.startsWith("pUC:")
+            ) return@mapNotNull null
             val target = (o["target"] as? JsonArray)?.firstOrNull()?.jsonPrimitive?.contentOrNull
             val engine = engineOf(target) ?: return@mapNotNull null
             val startup = o["startup_string"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null

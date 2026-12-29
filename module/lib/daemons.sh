@@ -44,9 +44,10 @@ supervise() {
 		if [ $(( $(date +%s) - _t0 )) -lt 15 ]; then _fails=$((_fails + 1)); else _fails=0; fi
 		if [ $_fails -ge 5 ]; then
 			log "$_name keeps crashing, giving up"
-			# the proxied apps would be left without network
+			# prevent dead daemons from blackholing traffic or DNS
 			[ "$_name" = proxy ] && remove_proxy_rules
 			[ "$_name" = aidns ] && ai_dns_fallback
+			[ "$_name" = dns ] && remove_dns
 			echo "$_rc" > "$RUN/$_name.failed"
 			break
 		fi

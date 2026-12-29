@@ -99,6 +99,7 @@ class StoreRepository(
 
     private fun parseItem(cat: StoreCategory, o: JsonObject): StoreItem? {
         val id = o.str("store_id") ?: return null
+        if (id in REMOVED_KITS) return null
         return StoreItem(
             storeId = id,
             category = cat,
@@ -241,6 +242,7 @@ class StoreRepository(
         val itemsById = runCatching { items().associateBy { it.storeId } }.getOrDefault(emptyMap())
         for (zipName in names.filter { it.endsWith(".zip") }) {
             val id = zipName.removeSuffix(".zip")
+            if (id in REMOVED_KITS) continue
             val version = runCatching {
                 context.assets.open("store/kits/$id.version").bufferedReader().use { it.readText().trim() }
             }.getOrDefault("bundled")
@@ -277,6 +279,7 @@ class StoreRepository(
      */
     suspend fun resyncKits() {
         compactKits()
+        pruneRemovedKits()
         var itemsById: Map<String, StoreItem>? = null
         for (dir in KitLoader.kitsDir(context).listFiles()?.filter { it.isDirectory }.orEmpty()) {
             val id = dir.name
@@ -310,5 +313,38 @@ class StoreRepository(
             if (Module.syncKit(dir.name, dir).ok) withContext(Dispatchers.IO) { KitCleaner.keepMetaOnly(dir) } else ok = false
         }
         if (ok) prefs.kitsCompacted = true
+    }
+
+    /** Removes retired kits (e.g. CSZEFL002 replaced by Flowseal 2.0.0 CSZEFL004) when not actively selected. */
+    private suspend fun pruneRemovedKits() {
+        val profiles = listOf(app.manka.core.Profiles.WIFI, app.manka.core.Profiles.MOBILE) + prefs.knownWifi.keys
+        val activeIds = HashSet<String>()
+        for (p in profiles) {
+            for (e in app.manka.core.Engine.entries) {
+                prefs.activePreset(e, p)?.let { activeIds += it }
+                for (s in prefs.services) {
+                    prefs.servicePreset(e, p, s.id)?.let { activeIds += it }
+                }
+            }
+        }
+        var removedAny = false
+        for (id in REMOVED_KITS) {
+            if (activeIds.any { it.startsWith("store-$id-") }) continue
+            val dir = File(KitLoader.kitsDir(context), id)
+            val hadLocal = dir.exists()
+            val hadModule = Module.hasKit(id)
+            if (hadLocal || hadModule || prefs.kitVersion(id) != null) {
+                dir.deleteRecursively()
+                if (hadModule) Module.removeKit(id)
+                prefs.setKitVersion(id, null)
+                removedAny = true
+            }
+        }
+        if (removedAny) presets.reloadStore()
+    }
+
+    companion object {
+        /** Retired store kits hidden from the catalogue (parity with PC Manka store::REMOVED_KITS). */
+        val REMOVED_KITS = setOf("CSZEFL002")
     }
 }

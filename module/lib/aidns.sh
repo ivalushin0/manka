@@ -28,10 +28,11 @@ ai_dns_rules_mask() {
 
 # waits until aidns has its UDP port open (same reason as dns_listening: never redirect to a dead port)
 ai_dns_listening() {
-	_hex=$(printf ':%04X ' "$AI_DNS_PORT")
+	_hex=$(printf ':%04X' "$AI_DNS_PORT")
 	_i=0
 	while [ $_i -lt 60 ]; do
-		cat /proc/net/udp /proc/net/udp6 2>/dev/null | grep -q "$_hex" && return 0
+		awk -v h="$_hex" 'NR>1 && $2 ~ (h "$") { found=1; exit } END { exit !found }' \
+			/proc/net/udp /proc/net/udp6 2>/dev/null && return 0
 		is_running aidns || return 1
 		sleep 0.25
 		_i=$((_i + 1))
@@ -52,21 +53,31 @@ start_ai_dns() {
 	fi
 	_lis=127.0.0.1
 	[ "$HOTSPOT" = 1 ] && _lis=0.0.0.0
-	# Default upstream is always DoH by IP: a plain-IP default would be caught by our own :53
-	# redirect and loop. --bootstrap resolves provider DoH hostnames; its own query is answered
-	# by the default DoH upstream above.
+	# Default upstream AND bootstrap are DoH by IP (port 443): plain-UDP bootstrap (8.8.8.8:53)
+	# was caught by MANKA_DNS and looped back into aidns itself, stalling startup by 8+ seconds.
 	_def="$DNS_DOH"
 	[ -n "$_def" ] || _def="https://8.8.8.8/dns-query https://1.1.1.1/dns-query"
+	_fb="https://8.8.8.8/dns-query https://1.1.1.1/dns-query https://94.140.14.14/dns-query"
+	_igen=none
+	_ighosts="$RUN/instagram.hosts"
+	if [ -s "$_ighosts" ]; then
+		_igen=$(md5sum < "$_ighosts" | cut -d' ' -f1)
+		_igargs="--hosts-file-enabled=true --hosts-files=$_ighosts"
+	else
+		_igargs="--hosts-file-enabled=false"
+	fi
 	_defhash=$(printf '%s' "$_def" | md5sum | cut -d' ' -f1)
-	_conf="$_lis $AI_DNS_PORT $(ai_dns_rules_mask "$_rules") $_defhash fb4 $HOTSPOT"
+	_conf="$_lis $AI_DNS_PORT $(ai_dns_rules_mask "$_rules") $_defhash fb5 $_igen $HOTSPOT"
 	if is_running aidns && [ "$(cat "$RUN/aidns.conf" 2>/dev/null)" = "$_conf" ] && ai_dns_listening; then
 		return 0
 	fi
 	stop_daemon aidns
 	rm -f "$RUN/aidns.conf"
-	set -- -l "$_lis" -p "$AI_DNS_PORT" --cache --cache-optimistic --timeout=2s \
-		--upstream-mode=parallel --bootstrap=8.8.8.8 --bootstrap=1.1.1.1
+	set -- -l "$_lis" -p "$AI_DNS_PORT" --cache --cache-optimistic --timeout=4s \
+		--upstream-mode=parallel --bootstrap=https://8.8.8.8/dns-query --bootstrap=https://1.1.1.1/dns-query \
+		$_igargs
 	for _u in $_def; do set -- "$@" -u "$_u"; done
+	for _u in $_fb; do set -- "$@" -f "$_u"; done
 	while IFS= read -r _r || [ -n "$_r" ]; do
 		case "$_r" in
 			\[*) set -- "$@" -u "$_r" ;;
@@ -96,12 +107,30 @@ stop_ai_dns() {
 }
 
 # Last-resort safety net if aidns keeps crashing: point the system resolver back to the ordinary
-# dnsproxy instead of leaving :53 on a dead port. Internet keeps working, AI falls back.
+# dnsproxy (preserving APP_UID/AI_PLAIN exemptions), or tear down MANKA_DNS completely if dns is
+# also dead so Android never gets stuck with "DNS unavailable".
 ai_dns_fallback() {
+	if ! is_running dns || ! dns_listening; then
+		log "aidns keeps crashing and ordinary dns is down: removing MANKA_DNS"
+		remove_dns
+		return 0
+	fi
 	log "aidns keeps crashing: switching system DNS back to port $DNS_PORT"
 	ipt -t nat -F MANKA_DNS 2>/dev/null || return 0
 	ipt -t nat -A MANKA_DNS -d 127.0.0.0/8 -j RETURN
 	ipt -t nat -A MANKA_DNS -m owner --uid-owner "${TGWS_UID:-2000}" -j RETURN
+	if [ -n "$APP_UID" ]; then
+		ipt -t nat -A MANKA_DNS -m owner --uid-owner "$APP_UID" -p udp --dport 53 -j RETURN
+		ipt -t nat -A MANKA_DNS -m owner --uid-owner "$APP_UID" -p tcp --dport 53 -j RETURN
+	fi
+	for _ip in $AI_PLAIN; do
+		case "$_ip" in
+			*.*.*.*)
+				ipt -t nat -A MANKA_DNS -d "$_ip" -p udp --dport 53 -j RETURN
+				ipt -t nat -A MANKA_DNS -d "$_ip" -p tcp --dport 53 -j RETURN
+				;;
+		esac
+	done
 	ipt -t nat -A MANKA_DNS -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
 	ipt -t nat -A MANKA_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
 	if ipt -t nat -S MANKA_DNSP >/dev/null 2>&1; then
@@ -112,11 +141,13 @@ ai_dns_fallback() {
 	fi
 }
 
-# After a network change the outgoing DoH sockets of the old interface may be dead: restart the
-# daemon only when Smart DNS is on, then let setup_dns repoint the redirect if it did not come up.
+# Zero-blackhole restart: move MANKA_DNS away from AI_DNS_PORT *before* stopping aidns so no DNS
+# packet ever hits a closed port during restart.
 restart_ai_dns() {
 	[ "$AI_DNS" = 1 ] || return 0
+	remove_dns
 	stop_daemon aidns
+	rm -f "$RUN/aidns.conf"
 	start_ai_dns >/dev/null 2>&1 || true
 	setup_dns
 }

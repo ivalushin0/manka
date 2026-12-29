@@ -16,9 +16,6 @@ on:
       byedpi_tag:
         description: "hufrea/byedpi tag (empty = latest)"
         required: false
-      tgws_tag:
-        description: "valnesfjord/tg-ws-proxy-rs tag (empty = latest)"
-        required: false
 
 permissions:
   contents: write
@@ -36,7 +33,6 @@ jobs:
       ZAPRET_TAG: ${{ inputs.zapret_tag }}
       ZAPRET2_TAG: ${{ inputs.zapret2_tag }}
       BYEDPI_TAG: ${{ inputs.byedpi_tag }}
-      TGWS_TAG: ${{ inputs.tgws_tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,16 +49,6 @@ jobs:
         with:
           ndk-version: r27c
           add-to-path: false
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cargo/bin/cargo-ndk
-            build/work/cargo-target
-          key: cargo-${{ runner.os }}-${{ hashFiles('scripts/build-natives.sh') }}-v1
 
       - name: Build native binaries
         env:
@@ -123,10 +109,17 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      - name: Check shell scripts syntax
+        run: |
+          for f in module/*.sh module/lib/*.sh; do
+            echo "sh -n $f"
+            sh -n "$f"
+          done
+
       - name: Export strategies, unit tests
         # --no-build-cache: the exports are a side effect of the tests (build/strategies, build/proxy),
         # a cached test run writes nothing and the validation below has nothing to check
-        run: gradle --no-daemon --no-build-cache :app:testReleaseUnitTest --tests 'app.manka.ExportStrategiesTest' --tests 'app.manka.ProxyConfigTest' --tests 'app.manka.CoreLogicTest' --tests 'app.manka.AiLogicTest' --tests 'app.manka.DnsCacheResetTest' --tests 'app.manka.IpBlockDiagnosisTest' --tests 'app.manka.AppProfilesTest' --tests 'app.manka.UpdateIntegrityTest' --tests 'app.manka.SettingsRecoveryTest' --tests 'app.manka.HostlistCheckTest' --tests 'app.manka.SiteDiscoveryTest'
+        run: gradle --no-daemon --no-build-cache :app:testReleaseUnitTest
 
       - name: Run them through nfqws, nfqws2 and ciadpi
         run: bash scripts/validate-strategies.sh app/build/strategies
@@ -138,7 +131,7 @@ jobs:
 
   apk:
     name: APK
-    needs: natives
+    needs: [natives, validate]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
