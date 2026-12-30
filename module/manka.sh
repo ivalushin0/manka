@@ -61,6 +61,9 @@ SYS_UIDS="0 1073"
 PROXY=0
 PROXY_UIDS=
 PROXY_PORT=10820
+# Google Play CDN (*.gvt1.com) bypass via lightweight transparent ByeDPI (-H :gvt1.com -o2)
+PLAY_PORT=10803
+PLAY_UIDS=
 # WhatsApp: its chat servers in the old Meta ranges are blocked by address, the WhatsApp edges in
 # 57.144.0.0/14 are not. META_FIX=1 sends the TCP of META_UIDS (the WhatsApp apps) to those ranges
 # to a reachable edge (checked at start / network change) and refuses their Meta IPv6 (partly
@@ -112,6 +115,7 @@ cmd_start() {
 			start_engine
 		fi
 		setup_guard
+		setup_play
 		setup_meta_soon
 		# the network changed and netwatch missed it: the picks of the old network (Telegram's direct
 		# front and its sockets, Xray's connections) are stale here too
@@ -122,6 +126,7 @@ cmd_start() {
 		start_daemon netwatch /system/bin/sh "" "$SELF" _netwatch
 	else
 		stop_engine
+		stop_play
 		stop_dns
 		chain_del ipt filter MANKA_GUARD INPUT
 		remove_meta
@@ -157,6 +162,7 @@ cmd_net_apply() {
 	# the reachable Meta edge, Telegram's direct addresses, Xray and both dnsproxy instances keep
 	# sockets on the old interface — restart them cleanly with zero DNS blackhole window
 	restart_dns
+	setup_play
 	setup_meta_soon
 	tgws_restart
 	restart_proxy
@@ -164,6 +170,7 @@ cmd_net_apply() {
 
 cmd_stop() {
 	stop_daemon netwatch
+	stop_play
 	stop_dns
 	chain_del ipt filter MANKA_GUARD INPUT
 	remove_meta
@@ -230,13 +237,16 @@ cmd_status() {
 	echo "ai_dns=$AI_DNS"
 	echo "ai_dns_running=$_air"
 	echo "ai_dns_port=$AI_DNS_PORT"
+	_plr=0
+	is_running playdpi && ipt -t nat -C OUTPUT -j MANKA_PLAY 2>/dev/null && _plr=1
+	echo "play_running=$_plr"
 	echo "hotspot=$HOTSPOT"
 	echo "meta_ip=$(cat "$RUN/meta_ip" 2>/dev/null)"
 	[ -f "$RUN/testing" ] && echo testing=1
 	# CPU share (x100, since the process started) and memory of every daemon
 	_hz=$(getconf CLK_TCK 2>/dev/null || echo 100)
 	_up=$(cut -d. -f1 /proc/uptime)
-	for _n in zapret zapret2 byedpi byedpi6 tgws dns aidns netwatch proxy; do
+	for _n in zapret zapret2 byedpi byedpi6 tgws dns aidns netwatch proxy playdpi; do
 		_p=$(pid_of $_n)
 		[ -n "$_p" ] && [ -r "/proc/$_p/stat" ] || continue
 		_cs=$(sed 's/^.*) //' "/proc/$_p/stat" | awk -v hz="$_hz" -v up="$_up" '{ el = up * hz - $20; if (el < 1) el = 1; printf "%d", ($12 + $13) * 10000 / el }')
@@ -304,6 +314,7 @@ cmd_boot() {
 		select_profile "$(current_key)"
 		start_engine
 		setup_guard
+		setup_play
 		setup_meta_soon
 		start_daemon netwatch /system/bin/sh "" "$SELF" _netwatch
 	fi

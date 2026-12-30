@@ -547,6 +547,7 @@ class Prefs(context: Context) {
         /** Reachable system Google components that must bypass the aggressive DPI engine. */
         val DEFAULT_DIRECT_PACKAGES = setOf(
             "com.android.vending", "com.google.android.gms", "com.google.android.gsf",
+            "com.android.providers.downloads", "com.google.android.apps.photos",
         )
 
         val DEFAULT_PROXY_APPS = setOf(

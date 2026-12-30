@@ -39,12 +39,21 @@ netwatch() {
 			sh "$SELF" meta-check </dev/null >/dev/null 2>&1
 		fi
 		_sig=$(net_sig)
-		[ "$_sig" = "$_last" ] && continue
-		_last=$_sig
-		[ "$(current_key)" = "$(cat "$RUN/key" 2>/dev/null)" ] && continue
+		_cur=$(current_key)
+		_run=$(cat "$RUN/key" 2>/dev/null)
+		# Skip only when both route signature is unchanged AND active profile matches current network
+		if [ "$_sig" = "$_last" ] && [ "$_cur" = "$_run" ]; then
+			continue
+		fi
+		if [ "$_cur" = "$_run" ]; then
+			_last=$_sig
+			continue
+		fi
 		# A flap (Wi-Fi -> mobile -> Wi-Fi in a few seconds) must not restart the engine and both
 		# proxies three times: apply only after the new key has held for ~8 s.
-		_k=$(current_key)
+		# Do NOT save _last before debounce succeeds — otherwise a Wi-Fi SSID transition during
+		# those 8 s leaves Manka stuck on the old profile forever.
+		_k=$_cur
 		_st=0
 		while [ $_st -lt 4 ]; do
 			sleep 2

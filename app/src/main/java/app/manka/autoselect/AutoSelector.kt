@@ -151,7 +151,7 @@ class AutoSelector(
         val current = request.service?.let { s -> presets.byId(prefs.servicePreset(engine, request.profile, s))?.takeIf { it.engine == engine } }
             ?: presets.active(engine, request.profile)
         val list = mutableListOf(Strategies.Candidate(current.name, current.template, current, engine))
-        if (request.includeStore && engine != Engine.BYEDPI) {
+        if (request.includeStore) {
             // ready-made strategies only: installed store kits, Manka's own curated presets and the
             // user's presets; the generated variations come from the "full" mode below
             presets.all(engine)
@@ -168,13 +168,30 @@ class AutoSelector(
         list.distinctBy { it.preset?.id ?: it.template }
     }
 
-    private fun argsOf(c: Strategies.Candidate): List<String> {
+    private fun argsOf(c: Strategies.Candidate, serviceId: String? = null): List<String> {
         val p = c.preset
-        return if (p != null) {
-            applier.engineConfig(p.engine, p).args
+        val base = if (p != null) {
+            applier.engineConfig(p.engine, p)
         } else {
-            Args.resolve(PresetRenderer.fromWinws(Args.split(c.template), null, null).args, fakeSni = prefs.fakeSni)
+            val rendered = PresetRenderer.fromWinws(Args.split(c.template), null, null)
+            Applier.EngineConfig(
+                Args.resolve(rendered.args, fakeSni = prefs.fakeSni),
+                Args.ports(rendered.tcpPorts ?: prefs.tcpPorts).ifEmpty { "80,443" },
+                Args.ports(rendered.udpPorts ?: prefs.udpPorts),
+            )
         }
+        if (serviceId == null || c.engine == Engine.BYEDPI) return base.args
+        val svc = prefs.services.firstOrNull { it.id == serviceId } ?: return base.args
+        // Scope candidate to the service's own hostlist (matching Applier.profileConfig), so custom
+        // services whose domains (e.g. pornhub.org) are absent from store kits' list-general.txt are
+        // actually processed during auto-selection instead of scoring 0% on every store preset.
+        val scoped = Services.Scoped(
+            Services.listPath(svc.id),
+            Services.Part(base.args, base.tcpPorts, base.udpPorts),
+            svc.keepVoice,
+        )
+        val merged = Services.merge(main = null, services = listOf(scoped), excluded = emptyList())
+        return merged.args.ifEmpty { base.args }
     }
 
     /** Runs a full selection and returns the final state. Safe to call from a worker. */
@@ -229,7 +246,7 @@ class AutoSelector(
                 if (request.stopAfterPerfect in 1..(perfect[engine] ?: 0)) continue
                 _state.update { it.copy(current = i + 1, currentName = c.name, currentEngine = engine) }
 
-                val argsFile = applier.writeTestArgs(argsOf(c))
+                val argsFile = applier.writeTestArgs(argsOf(c, request.service))
                 val error = Module.testStart(engine, argsFile, uid)
                 val result = if (error != null) {
                     StrategyResult(c, emptyList(), startError = error.ifBlank { "?" })

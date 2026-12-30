@@ -118,6 +118,7 @@ class Applier(
         kv("HOTSPOT", if (prefs.hotspot) 1 else 0)
         kv("META_FIX", if (prefs.metaFix) 1 else 0)
         kv("META_UIDS", "\"" + uidsOf(WHATSAPP).joinToString(" ") + "\"")
+        kv("PLAY_UIDS", "\"" + uidsOf(PLAY_STORE).joinToString(" ") + "\"")
         val net = NetLists.current(prefs)
         kv("META_NETS", "\"" + net.metaNets.joinToString(" ") + "\"")
         kv("META_EDGES", "\"" + net.metaEdges.joinToString(" ") + "\"")
@@ -300,13 +301,19 @@ class Applier(
         private const val BUILTIN_LIST = "manka-builtin.txt"
         private const val LEGACY_NONE_LIST = "manka-none.txt"
         /** Domains proven to need bypass here but missing from community subscriptions. */
-        private const val DEFAULT_BYPASS = "workers.dev\n"
+        private const val DEFAULT_BYPASS = "workers.dev\npornhub.org\npornhub.com\nphncdn.com\nphprcdn.com\n"
         private const val AI_PROFILES = "${Paths.DATA}/ai/profiles"
         private const val AI_PROFILES_NEW = "${Paths.DATA}/ai/profiles.new"
         private val AI_PROFILE_KEY = Regex("""^(wifi|mobile|wifi_[0-9a-f]{8})$""")
 
         /** Apps the Meta remap applies to (module META_UIDS): its edges serve WhatsApp only. */
         val WHATSAPP = setOf("com.whatsapp", "com.whatsapp.w4b")
+        /** Google Play Store, DownloadManager & Google Photos: CDN domains use playdpi (-o2). */
+        val PLAY_STORE = setOf(
+            "com.android.vending",
+            "com.android.providers.downloads",
+            "com.google.android.apps.photos",
+        )
         data class Doh(val plain: String, val urls: List<String>)
 
         /** DNS-over-HTTPS by IP address: no bootstrap DNS needed, the certificates cover the IPs. */

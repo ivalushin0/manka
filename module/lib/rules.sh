@@ -71,11 +71,12 @@ families() {
 	if [ "$IPV6" = 1 ]; then echo "ipt ip6t"; else echo "ipt"; fi
 }
 
-# uids the bypass never touches: root daemons, the network stack and the apps that go through
-# Xray (a strategy's fake packets would land inside their proxied connections)
+# uids the bypass never touches: root daemons, the network stack, apps routed through Xray,
+# and Google Play/Photos handled by dedicated playdpi (avoids double processing mangle -> nat)
 skip_uids() {
 	echo "$SYS_UIDS"
 	[ "$PROXY" = 1 ] && echo "$PROXY_UIDS"
+	play_active_uids
 }
 
 # app_gate CMD TABLE CHAIN SUBCHAIN: sends the traffic of the right apps from CHAIN to SUBCHAIN.

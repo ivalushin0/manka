@@ -44,6 +44,14 @@ object Strategies {
             source = PresetSource.BUILTIN, template = "-o1 -d1 -r1+s -At,r,s -f-1 -t8 -S -As -s1+s -d3+s",
         ),
         Preset(
+            id = "builtin-byedpi-4", engine = Engine.BYEDPI, name = "ByeDPI: split + OOB + fake (auto)",
+            source = PresetSource.BUILTIN, template = "-s1 -d1 -r1+s -a1 -Ar -o1 -a1 -At -f-1 -r1+s -a1",
+        ),
+        Preset(
+            id = "builtin-byedpi-5", engine = Engine.BYEDPI, name = "ByeDPI: TCP OOB 2",
+            source = PresetSource.BUILTIN, template = "-o2",
+        ),
+        Preset(
             id = "builtin-zapret-1", engine = Engine.ZAPRET, name = "zapret: fake + multisplit",
             source = PresetSource.BUILTIN,
             template = compose(Engine.ZAPRET, "--dpi-desync=fake,multisplit --dpi-desync-split-pos=1,midsld --dpi-desync-fooling=md5sig"),

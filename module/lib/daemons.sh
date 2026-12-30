@@ -46,6 +46,7 @@ supervise() {
 			log "$_name keeps crashing, giving up"
 			# prevent dead daemons from blackholing traffic or DNS
 			[ "$_name" = proxy ] && remove_proxy_rules
+			[ "$_name" = playdpi ] && remove_play_rules
 			[ "$_name" = aidns ] && ai_dns_fallback
 			[ "$_name" = dns ] && remove_dns
 			echo "$_rc" > "$RUN/$_name.failed"
