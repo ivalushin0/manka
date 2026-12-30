@@ -98,14 +98,27 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
     LaunchedEffect(pendingTarget) {
         val t = pendingTarget ?: return@LaunchedEffect
         target = t
-        if (engine == null || engine == Engine.BYEDPI) engine = Engine.ZAPRET2
+        val svc = Services.byId(t, prefs.customServices)
+        engine = when {
+            svc?.packages?.isNotEmpty() == true -> Engine.BYEDPI
+            engine == null || engine == Engine.BYEDPI -> Engine.ZAPRET2
+            else -> engine
+        }
         vm.autoTarget.value = null
     }
     val queue by vm.autoSelector.queue.collectAsState()
     val perService = target != null
+    val selectedService = remember(target, prefs.customServices) {
+        target?.takeIf { it != ALL_SERVICES }?.let { Services.byId(it, prefs.customServices) }
+    }
+    val supportsByedpiService = selectedService?.packages?.isNotEmpty() == true
     fun pickTarget(t: String?) {
         target = t
-        if (t != null && (engine == null || engine == Engine.BYEDPI)) engine = Engine.ZAPRET2
+        val svc = t?.takeIf { it != ALL_SERVICES }?.let { Services.byId(it, prefs.customServices) }
+        when {
+            svc?.packages?.isNotEmpty() == true -> engine = Engine.BYEDPI
+            t != null && (engine == null || engine == Engine.BYEDPI) -> engine = Engine.ZAPRET2
+        }
     }
 
     fun start() {
@@ -131,7 +144,7 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
                     // is the answer, the rest of the candidates only costs time
                     stopAfterPerfect = if (full) 0 else if (target != null) 1 else 3,
                     stopAtPercent = if (target != null) 90 else 100,
-                    byeByeDpi = false,
+                    byeByeDpi = supportsByedpiService && engine == Engine.BYEDPI && byeByeDpi,
                 )
                 if (target == ALL_SERVICES) {
                     vm.autoSelector.startServices(base, prefs.services)
@@ -239,7 +252,11 @@ fun AutoSelectScreen(vm: MainViewModel, nav: NavHostController) {
                 }
                 if (advanced) item {
                     SectionCard(title = stringResource(R.string.engine)) {
-                        val options = if (perService) listOf<Engine?>(Engine.ZAPRET2, Engine.ZAPRET) else Engine.entries + listOf<Engine?>(null)
+                        val options = when {
+                            supportsByedpiService -> listOf<Engine?>(Engine.BYEDPI, Engine.ZAPRET2, Engine.ZAPRET)
+                            perService -> listOf<Engine?>(Engine.ZAPRET2, Engine.ZAPRET)
+                            else -> Engine.entries + listOf<Engine?>(null)
+                        }
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             options.forEachIndexed { i, e ->
                                 SegmentedButton(

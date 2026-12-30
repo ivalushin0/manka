@@ -148,8 +148,11 @@ class AutoSelector(
     }
 
     fun candidatesFor(request: AutoRequest, external: List<String> = emptyList()): List<Strategies.Candidate> = request.engines.flatMap { engine ->
-        val current = request.service?.let { s -> presets.byId(prefs.servicePreset(engine, request.profile, s))?.takeIf { it.engine == engine } }
-            ?: presets.active(engine, request.profile)
+        val svc = request.service?.let { Services.byId(it, prefs.customServices) }
+        val current = svc?.let { s ->
+            val pid = prefs.effectiveServicePreset(prefs.engine(request.profile), request.profile, s)
+            presets.byId(pid)?.takeIf { it.engine == engine }
+        } ?: presets.active(engine, request.profile)
         val list = mutableListOf(Strategies.Candidate(current.name, current.template, current, engine))
         if (request.includeStore) {
             // ready-made strategies only: installed store kits, Manka's own curated presets and the
@@ -351,14 +354,22 @@ class AutoSelector(
                 template = result.template,
                 score = result.percent,
             ).also { presets.save(it) }
-        if (service != null && engine != Engine.BYEDPI) {
+        val svc = service?.let { Services.byId(it, prefs.customServices) }
+        if (service != null && engine == Engine.BYEDPI && svc?.packages?.isNotEmpty() == true) {
+            // Package-backed service (Google Play / Google Photos): store the ByeDPI preset under
+            // the profile's active engine slot so Applier routes its UIDs via `playdpi` without
+            // switching the phone's main engine away from zapret/zapret2.
+            val mainEngine = prefs.engine(profile)
+            prefs.setServicePreset(mainEngine, profile, service, preset.id)
+        } else if (service != null && engine != Engine.BYEDPI) {
             prefs.setServicePreset(engine, profile, service, preset.id)
+            prefs.setEngine(profile, engine)
         } else {
             prefs.setActivePreset(engine, profile, preset.id)
             prefs.setBaselineRate(profile, result.percent)
             if (targets.isNotEmpty()) prefs.healthTargets = targets
+            prefs.setEngine(profile, engine)
         }
-        prefs.setEngine(profile, engine)
         prefs.enabled = true
         if (applyNow) applier.apply()
     }
@@ -391,7 +402,12 @@ class AutoSelector(
                     if (!coroutineContext.isActive) break
                     _queue.update { it.copy(current = s.id) }
                     val targets = Targets.forService(s)
-                    val final = run(base.copy(service = s.id, targets = targets))
+                    val engines = if (s.packages.isNotEmpty()) {
+                        (listOf(Engine.BYEDPI) + base.engines).distinct()
+                    } else {
+                        base.engines
+                    }
+                    val final = run(base.copy(engines = engines, service = s.id, targets = targets))
                     if (final.phase == Phase.CANCELLED) break
                     val best = final.best
                     _queue.update { it.copy(done = it.done + (s.id to best)) }

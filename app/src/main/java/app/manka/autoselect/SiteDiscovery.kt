@@ -71,6 +71,12 @@ fun interface SiteFetcher {
 /** Blocking [SiteFetcher] on [HttpURLConnection]: manual redirects, bounded body, no exceptions. */
 class HttpSiteFetcher(private val socksPort: Int? = null) : SiteFetcher {
 
+    /**
+     * Hosts observed in `Location` redirect headers, including hops whose target subsequently timed
+     * out or was blocked (e.g. `www.pornhub.com` -> `301 Location: https://rt.pornhub.org/`).
+     */
+    val redirectHosts: MutableSet<String> = java.util.Collections.synchronizedSet(linkedSetOf())
+
     override fun fetch(url: String, limit: Int, timeoutSec: Int): Fetched? {
         var current = url
         var hops = 0
@@ -82,7 +88,9 @@ class HttpSiteFetcher(private val socksPort: Int? = null) : SiteFetcher {
                     val location = conn.getHeaderField("Location")
                     if (location.isNullOrBlank()) return null
                     val base = SiteScan.parseAbsolute(current) ?: return null
-                    current = SiteScan.resolve(base, location)?.toString() ?: return null
+                    val next = SiteScan.resolve(base, location) ?: return null
+                    if (!SiteScan.ignoredHost(next.host)) redirectHosts.add(next.host)
+                    current = next.toString()
                     hops++
                     continue
                 }
@@ -915,6 +923,29 @@ object SiteScan {
         return out.take(MAX_LOGIN_TARGETS)
     }
 
+    /**
+     * Known mirror/CDN bundles for sites that redirect across TLDs (e.g. `.com` -> `.org`) or load
+     * media from sibling domains that cannot be seen when the ISP blocks the initial redirect.
+     * Used only when the user explicitly adds such a site via "Add site".
+     */
+    data class CompanionBundle(val hosts: List<String>, val targets: List<String>)
+
+    fun companionBundle(seedHost: String, apex: String): CompanionBundle? = when {
+        apex in setOf("pornhub.com", "pornhub.org", "phncdn.com", "phprcdn.com") -> CompanionBundle(
+            hosts = listOf("pornhub.com", "www.pornhub.com", "pornhub.org", "rt.pornhub.org", "di.phncdn.com", "phncdn.com", "phprcdn.com"),
+            targets = listOf("https://www.pornhub.com/", "https://rt.pornhub.org/", "https://di.phncdn.com/"),
+        )
+        seedHost == "play.google.com" || apex == "gvt1.com" -> CompanionBundle(
+            hosts = listOf("gvt1.com", "redirector.gvt1.com", "play.googleapis.com", "android.clients.google.com"),
+            targets = listOf("https://redirector.gvt1.com/", "https://play.googleapis.com/"),
+        )
+        seedHost == "photos.google.com" -> CompanionBundle(
+            hosts = listOf("photos.google.com", "photos.fife.usercontent.google.com", "lh3.googleusercontent.com", "video-downloads.googleusercontent.com"),
+            targets = listOf("https://photos.fife.usercontent.google.com/", "https://lh3.googleusercontent.com/", "https://video-downloads.googleusercontent.com/"),
+        )
+        else -> null
+    }
+
     fun buildTargets(
         resultUrl: String,
         start: SiteUrl,
@@ -1021,7 +1052,15 @@ class SiteDiscovery(private val fetcher: SiteFetcher = HttpSiteFetcher()) {
             partial = source != SOURCE_DIRECT
             sources.add(source)
             val base = if (source == SOURCE_ARCHIVE) start else finalUrl
-            if (source != SOURCE_ARCHIVE) resultUrl = finalUrl.toString()
+            if (source != SOURCE_ARCHIVE) {
+                resultUrl = finalUrl.toString()
+                // Cross-TLD landing host (e.g. www.pornhub.com -> rt.pornhub.org) must enter the
+                // discovered domains even if all links inside the HTML are relative.
+                if (!SiteScan.sameSite(finalUrl.host, apex) && !SiteScan.ignoredHost(finalUrl.host)) {
+                    scan.hostHits[finalUrl.host] = (scan.hostHits[finalUrl.host] ?: 0) + 1
+                    scan.highHosts.add(finalUrl.host)
+                }
+            }
             title = SiteScan.titleOf(html)
             scan.merge(SiteScan.scanHtml(base, html, apex, collectLogins = true))
 
@@ -1080,10 +1119,41 @@ class SiteDiscovery(private val fetcher: SiteFetcher = HttpSiteFetcher()) {
         hostsExtra.add(seedHost)
         hostsExtra.add(apex)
 
+        // Include hosts seen in 3xx Location headers even when the redirected host itself failed
+        // to connect (typical when only the landing domain is bypassed and the mirror TLD is not).
+        if (fetcher is HttpSiteFetcher) {
+            val hops = synchronized(fetcher.redirectHosts) { fetcher.redirectHosts.toList() }
+            for (h in hops) {
+                val clean = SiteScan.normalizeHost(h) ?: continue
+                if (SiteScan.ignoredHost(clean)) continue
+                hostsExtra.add(clean)
+                if (!SiteScan.sameSite(clean, apex)) {
+                    scan.hostHits[clean] = (scan.hostHits[clean] ?: 0) + 1
+                    scan.highHosts.add(clean)
+                }
+            }
+        }
+
+        // Enrich sites with known cross-TLD mirrors/CDNs when the user explicitly adds them.
+        val companion = SiteScan.companionBundle(seedHost, apex)
+        if (companion != null) {
+            for (h in companion.hosts) {
+                val clean = SiteScan.normalizeHost(h) ?: continue
+                hostsExtra.add(clean)
+                if (!SiteScan.sameSite(clean, apex)) {
+                    scan.hostHits[clean] = (scan.hostHits[clean] ?: 0) + 1
+                    scan.highHosts.add(clean)
+                }
+            }
+        }
+
         val hosts = SiteScan.buildHosts(scan, hostsExtra, seedHost, apex)
         val domains = SiteScan.buildDomains(hosts, seedHost, apex)
         val loginUrls = SiteScan.loginUrlsOf(scan, apex)
-        val targets = SiteScan.buildTargets(resultUrl, start, loginUrls, hosts, scan, apex, partial)
+        val builtTargets = SiteScan.buildTargets(resultUrl, start, loginUrls, hosts, scan, apex, partial)
+        val targets = if (companion != null) {
+            (companion.targets + builtTargets).distinct().take(SiteScan.MAX_TARGETS)
+        } else builtTargets
 
         val seenSources = mutableSetOf<String>()
         return DiscoveredSite(

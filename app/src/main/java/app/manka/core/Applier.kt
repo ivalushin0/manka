@@ -118,7 +118,7 @@ class Applier(
         kv("HOTSPOT", if (prefs.hotspot) 1 else 0)
         kv("META_FIX", if (prefs.metaFix) 1 else 0)
         kv("META_UIDS", "\"" + uidsOf(WHATSAPP).joinToString(" ") + "\"")
-        kv("PLAY_UIDS", "\"" + uidsOf(PLAY_STORE).joinToString(" ") + "\"")
+        kv("PLAY_UIDS", "\"" + playConfig(Profiles.WIFI).uids.joinToString(" ") + "\"")
         val net = NetLists.current(prefs)
         kv("META_NETS", "\"" + net.metaNets.joinToString(" ") + "\"")
         kv("META_EDGES", "\"" + net.metaEdges.joinToString(" ") + "\"")
@@ -181,6 +181,44 @@ class Applier(
     }
 
     /**
+     * Per-service ByeDPI (`playdpi`) UIDs and `ciadpi` args for a network profile.
+     * Any package-backed service (Google Play, Google Photos) whose effective strategy is a ByeDPI
+     * preset is routed here; services with identical strategies share one `-H` hostlist group, and
+     * distinct strategies are joined with `-An` in the same lightweight `ciadpi` daemon.
+     */
+    data class PlayConfig(val uids: List<Int>, val args: List<String>)
+
+    fun playConfig(key: String): PlayConfig {
+        val engine = prefs.engine(key)
+        val packages = LinkedHashSet<String>()
+        // Group hosts by resolved ByeDPI strategy args so identical presets merge cleanly
+        val groups = LinkedHashMap<List<String>, LinkedHashSet<String>>()
+        for (s in prefs.services) {
+            if (s.packages.isEmpty()) continue
+            val presetId = prefs.effectiveServicePreset(engine, key, s) ?: continue
+            if (presetId == Services.OFF) continue
+            val preset = presets.byId(presetId)?.takeIf { it.engine == Engine.BYEDPI } ?: continue
+            val cfg = engineConfig(Engine.BYEDPI, preset)
+            if (cfg.args.isEmpty()) continue
+            packages += s.packages
+            val hosts = groups.getOrPut(cfg.args) { LinkedHashSet() }
+            hosts += s.playHosts.ifEmpty { s.domains }
+        }
+        val uids = uidsOf(packages)
+        if (uids.isEmpty() || groups.isEmpty()) return PlayConfig(emptyList(), emptyList())
+        val args = mutableListOf<String>()
+        var first = true
+        for ((desyncArgs, hosts) in groups) {
+            if (!first) args += "-An"
+            first = false
+            args += "-H"
+            args += ":" + hosts.joinToString(" ")
+            args += desyncArgs
+        }
+        return PlayConfig(uids, args)
+    }
+
+    /**
      * Engine + active strategy of a network profile (inherited from the parent profile if not set),
      * with the per-service strategies and the Discord voice profile merged in for zapret / zapret2.
      */
@@ -188,7 +226,16 @@ class Applier(
         val engine = prefs.engine(key)
         val main = engineConfig(engine, presets.active(engine, key))
         if (engine == Engine.BYEDPI) return main
-        val overrides = prefs.services.mapNotNull { s -> prefs.servicePreset(engine, key, s.id)?.let { s to it } }
+        val overrides = prefs.services.mapNotNull { s ->
+            val id = prefs.effectiveServicePreset(engine, key, s) ?: return@mapNotNull null
+            // Package-backed services with a ByeDPI preset are handled by `playdpi` (and their UIDs
+            // are skipped from mangle OUTPUT in rules.sh); do not also exclude their domains globally
+            // so browser traffic (e.g. photos.google.com in Chrome) keeps using the main strategy.
+            if (s.packages.isNotEmpty() && id != Services.OFF && presets.byId(id)?.engine == Engine.BYEDPI) {
+                return@mapNotNull null
+            }
+            s to id
+        }
         val voice = prefs.discordVoice
         // With safe allowlist routing the general strategy must be merged even when there are no
         // service overrides: Services.merge adds the subscription hostlist(s) to every main block.
@@ -236,6 +283,9 @@ class Applier(
             val cfg = profileConfig(key)
             files["$NEW_PROFILES/$key.conf"] = tmp("$key.conf", profileConf(key, cfg))
             files["$NEW_PROFILES/$key.args"] = argsFile("$key.args", cfg.args)
+            val play = playConfig(key)
+            files["$NEW_PROFILES/$key.play.uids"] = tmp("$key.play.uids", if (play.uids.isEmpty()) "" else play.uids.joinToString(" ") + "\n")
+            files["$NEW_PROFILES/$key.play.args"] = if (play.args.isEmpty()) tmp("$key.play.args", "") else argsFile("$key.play.args", play.args)
         }
         // the proxy config holds the server key: readable by root only, gone when the proxy is off
         val proxy = proxyServer()?.let { s ->

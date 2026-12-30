@@ -1,22 +1,41 @@
-# Manka module: Google Play & Google Photos CDN bypass. Sourced by manka.sh (POSIX sh), uses its paths and settings.
+# Manka module: per-service transparent ByeDPI helper (`playdpi`) for Google Play & Google Photos.
+# Sourced by manka.sh (POSIX sh), uses its paths and settings.
 #
-# Russian ISPs (MGTS/MTS, Tele2, etc.) drop TLS ClientHello and QUIC to Google Global Cache
-# servers (*.gvt1.com, *.googlevideo.com, *.googleusercontent.com) and break IPv6 on
-# photos.fife.usercontent.google.com. Google Play / DownloadManager / Google Photos are excluded
-# from the general DPI engine so Play APIs/billing stay intact, while a lightweight transparent
-# ByeDPI helper (`playdpi`, ~1.5 MB RAM, 0% idle CPU) applies TCP OOB (`-o2`) ONLY to those
-# Google media/download CDN domains.
+# Russian ISPs drop TLS ClientHello and QUIC to Google Global Cache (*.gvt1.com, *.googlevideo.com,
+# *.googleusercontent.com) and break IPv6 on photos.fife.usercontent.google.com. When a package-backed
+# service in the Services screen is assigned a ByeDPI preset (the default for Google Play and Google
+# Photos), Applier writes `<key>.play.uids` and `<key>.play.args` per network profile, and `playdpi`
+# (~3.5 MB RAM, 0% idle CPU) applies that ByeDPI strategy transparently only to those UIDs/hosts.
 
-PLAY_HOSTS=":gvt1.com googlevideo.com googleusercontent.com photos.fife.usercontent.google.com"
+PLAY_DEFAULT_HOSTS=":gvt1.com googlevideo.com googleusercontent.com photos.fife.usercontent.google.com"
 
 play_uids() {
+	_uf="$PROFILES/$KEY.play.uids"
+	if [ -f "$_uf" ]; then
+		cat "$_uf" 2>/dev/null
+		return 0
+	fi
 	if [ -n "$PLAY_UIDS" ]; then
 		echo "$PLAY_UIDS"
 		return 0
 	fi
-	# Fallback before the app rewrites settings.conf after a module update
+	# Fallback before the app rewrites profiles after a module update
 	[ -r /data/system/packages.list ] || return 0
 	awk '$1 == "com.android.vending" || $1 == "com.android.providers.downloads" || $1 == "com.google.android.apps.photos" { print $2 }' /data/system/packages.list 2>/dev/null | sort -u
+}
+
+play_args_file() {
+	_af="$PROFILES/$KEY.play.args"
+	[ -s "$_af" ] && echo "$_af" || echo ""
+}
+
+play_sum() {
+	_af=$(play_args_file)
+	if [ -n "$_af" ]; then
+		( echo "$PLAY_PORT"; cat "$_af" ) | cksum | awk '{ print $1 }'
+	else
+		printf '%s\n%s\n' "$PLAY_PORT" "$PLAY_DEFAULT_HOSTS" | cksum | awk '{ print $1 }'
+	fi
 }
 
 # Active UIDs handled by playdpi (respecting explicit Xray proxy assignment)
@@ -40,6 +59,7 @@ stop_play() {
 	# Remove redirect rules BEFORE stopping playdpi so Play Store / Photos never hit connection refused
 	remove_play_rules
 	stop_daemon playdpi
+	rm -f "$RUN/playdpi.sum"
 }
 
 setup_play() {
@@ -53,8 +73,20 @@ setup_play() {
 		stop_play
 		return 0
 	fi
+	_af=$(play_args_file)
+	_sum=$(play_sum)
+	if is_running playdpi && [ "$_sum" != "$(cat "$RUN/playdpi.sum" 2>/dev/null)" ]; then
+		# Strategy changed: unhook rules first so no packets hit a closed port during restart
+		remove_play_rules
+		stop_daemon playdpi
+	fi
 	if ! is_running playdpi; then
-		start_daemon playdpi "$BIN/ciadpi" "" -E -i 127.0.0.1 -p "$PLAY_PORT" -H "$PLAY_HOSTS" -o2 -a1 -At,r -f-1 -r1+s -a1
+		if [ -n "$_af" ]; then
+			start_daemon playdpi "$BIN/ciadpi" "$_af" -E -i 127.0.0.1 -p "$PLAY_PORT"
+		else
+			start_daemon playdpi "$BIN/ciadpi" "" -E -i 127.0.0.1 -p "$PLAY_PORT" -H "$PLAY_DEFAULT_HOSTS" -o2 -a1 -At,r -f-1 -r1+s -a1
+		fi
+		echo "$_sum" > "$RUN/playdpi.sum"
 	fi
 	# Wait briefly for playdpi to bind before redirecting traffic to it
 	_i=0
@@ -94,6 +126,6 @@ setup_play() {
 			fi
 		done
 	fi
-	log "play: Google Play/Photos CDN bypass active for uids ($_uids) on 127.0.0.1:$PLAY_PORT"
+	log "play: per-service ByeDPI active for uids ($_uids) on 127.0.0.1:$PLAY_PORT"
 	return 0
 }

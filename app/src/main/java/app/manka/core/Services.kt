@@ -15,6 +15,12 @@ data class Service(
     val keepVoice: Boolean = false,
     /** User-discovered HTTP(S) targets; when empty a custom service checks roots of its domains. */
     val targets: List<String> = emptyList(),
+    /** Android packages whose traffic can be handled by the per-service ByeDPI helper (`playdpi`). */
+    val packages: Set<String> = emptySet(),
+    /** Subset of CDN hosts that `playdpi` applies ByeDPI desync to (leaving billing/auth APIs direct). */
+    val playHosts: List<String> = emptyList(),
+    /** Default preset id when the user has not explicitly configured this service (null = main strategy). */
+    val defaultPresetId: String? = null,
 )
 
 object Services {
@@ -59,6 +65,29 @@ object Services {
             ),
             listOf("discord"),
             keepVoice = true,
+        ),
+        Service(
+            "gplay", "Google Play",
+            listOf(
+                "gvt1.com", "gvt2.com", "gvt3.com", "play.googleapis.com",
+                "android.clients.google.com", "googlevideo.com",
+            ),
+            listOf("gplay"),
+            packages = setOf("com.android.vending", "com.android.providers.downloads"),
+            playHosts = listOf("gvt1.com", "googlevideo.com"),
+            defaultPresetId = Strategies.PLAY_DEFAULT_ID,
+        ),
+        Service(
+            "gphotos", "Google Photos",
+            listOf(
+                "photos.google.com", "photos.fife.usercontent.google.com",
+                "lh3.googleusercontent.com", "video-downloads.googleusercontent.com",
+                "googleusercontent.com", "googlevideo.com",
+            ),
+            listOf("gphotos"),
+            packages = setOf("com.google.android.apps.photos"),
+            playHosts = listOf("googleusercontent.com", "photos.fife.usercontent.google.com", "googlevideo.com"),
+            defaultPresetId = Strategies.PLAY_DEFAULT_ID,
         ),
     )
 

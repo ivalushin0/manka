@@ -147,7 +147,24 @@ object ServiceCheck {
         val groups = Targets.groups.filter { it.id in service.targetGroups }
         val urls = if (groups.isNotEmpty()) groups.associate { it.id to statusHosts(it.id, it.urls) }
         else mapOf(service.id to Targets.forService(service))
-        val results = Checks.sites(urls.values.flatten().distinct(), 2, timeoutSec).associateBy { it.url }
+        val allUrls = urls.values.flatten().distinct()
+        // Package-backed services routed via per-service ByeDPI (`playdpi`) must be probed as an
+        // active `MANKA_PLAY` UID so the check actually traverses `playdpi` instead of `nfqws2`.
+        // Prefer `com.android.providers.downloads` when it is in the active play UID set because
+        // Android's cached-app freezer never blocks its network.
+        val playProbeUid = if (service.packages.isNotEmpty() && RootChecker.available()) {
+            val profile = Module.status().ownProfile
+            val playUids = app.applier.playConfig(profile).uids
+            val svcUids = app.applier.uidsOf(service.packages)
+            if (svcUids.any { it in playUids }) {
+                val dlUid = app.applier.uidsOf(setOf("com.android.providers.downloads")).firstOrNull()
+                dlUid?.takeIf { it in playUids } ?: svcUids.firstOrNull { it in playUids }
+            } else null
+        } else null
+        val results = (
+            if (playProbeUid != null) RootChecker.check(allUrls, 2, timeoutSec, uid = playProbeUid)
+            else Checks.sites(allUrls, 2, timeoutSec)
+            ).associateBy { it.url }
         val rates = LinkedHashMap<String, Int>()
         val failed = LinkedHashMap<String, List<String>>()
         for ((id, list) in urls) {

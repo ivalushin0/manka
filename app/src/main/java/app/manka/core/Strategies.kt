@@ -3,6 +3,9 @@ package app.manka.core
 /** Built-in presets and the strategy catalogue used by auto selection. */
 object Strategies {
 
+    /** Default per-service ByeDPI strategy for Google Play & Google Photos CDN bypass. */
+    const val PLAY_DEFAULT_ID = "builtin-byedpi-5"
+
     data class Candidate(
         val name: String,
         val template: String,
@@ -48,8 +51,8 @@ object Strategies {
             source = PresetSource.BUILTIN, template = "-s1 -d1 -r1+s -a1 -Ar -o1 -a1 -At -f-1 -r1+s -a1",
         ),
         Preset(
-            id = "builtin-byedpi-5", engine = Engine.BYEDPI, name = "ByeDPI: TCP OOB 2",
-            source = PresetSource.BUILTIN, template = "-o2",
+            id = PLAY_DEFAULT_ID, engine = Engine.BYEDPI, name = "ByeDPI: TCP OOB 2 (auto)",
+            source = PresetSource.BUILTIN, template = "-o2 -a1 -At,r -f-1 -r1+s -a1",
         ),
         Preset(
             id = "builtin-zapret-1", engine = Engine.ZAPRET, name = "zapret: fake + multisplit",

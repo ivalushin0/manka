@@ -71,8 +71,16 @@ fun PresetsScreen(vm: MainViewModel, engine: Engine, profile: String, service: S
     val version by vm.prefs.version.collectAsState()
     val list = remember(all, engine) { all.filter { it.engine == engine } }
     val svc = app.manka.core.Services.byId(service, vm.prefs.customServices)
+    val playByedpi = remember(all, svc, engine) {
+        if (svc != null && svc.packages.isNotEmpty() && engine != Engine.BYEDPI) {
+            all.filter {
+                it.engine == Engine.BYEDPI &&
+                    it.source in setOf(PresetSource.BUILTIN, PresetSource.USER, PresetSource.AUTO)
+            }
+        } else emptyList()
+    }
     val activeId = remember(all, version) {
-        if (svc != null) vm.prefs.servicePreset(engine, profile, svc.id) ?: "" else vm.presets.active(engine, profile).id
+        if (svc != null) vm.prefs.effectiveServicePreset(engine, profile, svc) ?: "" else vm.presets.active(engine, profile).id
     }
     fun select(id: String?) {
         if (svc != null) vm.selectServicePreset(engine, profile, svc.id, id) else if (id != null) vm.selectPreset(engine, profile, id)
@@ -113,6 +121,27 @@ fun PresetsScreen(vm: MainViewModel, engine: Engine, profile: String, service: S
                 }
                 item(key = "svc-off") {
                     ChoiceCard(stringResource(R.string.service_off), activeId == app.manka.core.Services.OFF) { select(app.manka.core.Services.OFF) }
+                }
+                if (playByedpi.isNotEmpty()) {
+                    item(key = "h-play-byedpi") {
+                        Text(
+                            stringResource(R.string.presets_byedpi_service),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    items(playByedpi, key = { "play-${it.id}" }) { p ->
+                        PresetCard(
+                            vm = vm,
+                            preset = p,
+                            active = p.id == activeId,
+                            expanded = expanded == p.id,
+                            onExpand = { expanded = if (expanded == p.id) null else p.id },
+                            onSelect = { select(p.id) },
+                            onEdit = { editing = it },
+                        )
+                    }
                 }
             }
             PresetSource.entries.forEach { source ->

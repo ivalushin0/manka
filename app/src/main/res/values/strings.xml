@@ -176,6 +176,9 @@
     <string name="group_tiktok">TikTok (app hosts)</string>
     <string name="group_cdn">Cloudflare / CDN</string>
     <string name="group_telegram">Telegram web</string>
+    <string name="group_gplay">Google Play</string>
+    <string name="group_gphotos">Google Photos</string>
+    <string name="presets_byedpi_service">ByeDPI (dedicated per-app bypass)</string>
     <string name="group_dpi_suite">DPI 16-20 KB test</string>
     <string name="auto_custom">My sites (one per line)</string>
     <string name="auto_mode">Mode</string>

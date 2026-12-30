@@ -107,6 +107,25 @@ object Targets {
             ),
             engine = false,
         ),
+        TargetGroup(
+            "gplay", R.string.group_gplay,
+            listOf(
+                "https://redirector.gvt1.com/",
+                "https://play.googleapis.com/",
+                "https://android.clients.google.com/",
+            ),
+            engine = false,
+        ),
+        TargetGroup(
+            "gphotos", R.string.group_gphotos,
+            listOf(
+                "https://photos.fife.usercontent.google.com/",
+                "https://lh3.googleusercontent.com/",
+                "https://video-downloads.googleusercontent.com/",
+                "https://photos.google.com/",
+            ),
+            engine = false,
+        ),
     )
 
     /** Hosts from hyperion-cs "TCP 16-20" DPI checker suite (the one CDPIUI uses), best effort. */

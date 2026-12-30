@@ -134,11 +134,25 @@ class Prefs(context: Context) {
             else -> v
         }
 
+    /** Effective strategy of [service], falling back to [Service.defaultPresetId] if never overridden. */
+    fun effectiveServicePreset(engine: Engine, key: String, service: Service): String? {
+        var cur: String? = key
+        while (cur != null) {
+            when (val v = sp.getString("svc_${engine.id}_${service.id}${sfx(cur)}", null)) {
+                MAIN -> return null
+                null -> cur = Profiles.parent(cur)
+                else -> return v
+            }
+        }
+        return service.defaultPresetId
+    }
+
     fun setServicePreset(engine: Engine, key: String, service: String, id: String?) = sp.edit {
         val k = "svc_${engine.id}_$service${sfx(key)}"
+        val hasDefault = Services.byId(service, customServices)?.defaultPresetId != null
         when {
             id != null -> putString(k, id)
-            Profiles.parent(key) != null -> putString(k, MAIN)
+            Profiles.parent(key) != null || hasDefault -> putString(k, MAIN)
             else -> remove(k)
         }
     }
@@ -544,10 +558,9 @@ class Prefs(context: Context) {
          * Google app (Assistant / Gemini), the Gemini app and the watch companions: a watch on
          * Bluetooth goes online through them (Gemini on a Galaxy Watch6 was seen doing so).
          */
-        /** Reachable system Google components that must bypass the aggressive DPI engine. */
+        /** Reachable system Google services that must bypass the aggressive DPI engine. */
         val DEFAULT_DIRECT_PACKAGES = setOf(
-            "com.android.vending", "com.google.android.gms", "com.google.android.gsf",
-            "com.android.providers.downloads", "com.google.android.apps.photos",
+            "com.google.android.gms", "com.google.android.gsf",
         )
 
         val DEFAULT_PROXY_APPS = setOf(

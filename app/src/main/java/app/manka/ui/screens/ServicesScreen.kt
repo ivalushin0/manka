@@ -154,7 +154,7 @@ private fun ServiceCard(
     onDelete: () -> Unit,
 ) {
     val prefs = vm.prefs
-    val own = remember(version, engine, profile) { prefs.servicePreset(engine, profile, service.id) }
+    val own = remember(version, engine, profile) { prefs.effectiveServicePreset(engine, profile, service) }
     val strategy = when (own) {
         null -> stringResource(R.string.service_use_main)
         Services.OFF -> stringResource(R.string.service_off)
@@ -166,6 +166,7 @@ private fun ServiceCard(
             .distinct()
     }
     val byedpi = engine == Engine.BYEDPI
+    val canCustomize = !byedpi || service.packages.isNotEmpty()
 
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -189,23 +190,23 @@ private fun ServiceCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (byedpi) Hint(stringResource(R.string.services_byedpi_hint))
+        if (!canCustomize) Hint(stringResource(R.string.services_byedpi_hint))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(
                 onClick = { vm.autoTarget.value = service.id; nav.switchTab("auto") },
-                enabled = !byedpi && !checking,
+                enabled = canCustomize && !checking,
             ) { Text(stringResource(R.string.services_pick)) }
             TextButton(
                 onClick = { nav.navigate("presets/${engine.id}/$profile?service=${service.id}") },
-                enabled = !byedpi,
+                enabled = canCustomize,
             ) { Text(stringResource(R.string.services_choose)) }
             TextButton(
                 onClick = { vm.selectServicePreset(engine, profile, service.id, null) },
-                enabled = !byedpi && own != null,
+                enabled = canCustomize && own != null,
             ) { Text(stringResource(R.string.services_main)) }
             TextButton(
                 onClick = { vm.selectServicePreset(engine, profile, service.id, Services.OFF) },
-                enabled = !byedpi && own != Services.OFF,
+                enabled = canCustomize && own != Services.OFF,
             ) { Text(stringResource(R.string.services_off)) }
             TextButton(onClick = { vm.checkService(service) }, enabled = !checking) {
                 if (checking) {
