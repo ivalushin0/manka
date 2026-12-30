@@ -75,6 +75,7 @@ type runtimeSettings struct {
 	AWGConfigPath string
 	OrderedPolicy bool
 	OrderedRoutes []routeKind
+	CustomSocks5 map[routeKind]customSocks5Endpoint
 	Preferred     routeKind // empty means "no explicit preferred"
 	AllowFallback bool
 	PolicyGen     uint64
@@ -158,7 +159,7 @@ func parsePreferredRoute(raw string) routeKind {
 	case "awg_warp", "awg":
 		return routeAWGWarp
 	default:
-		return ""
+		return parseCustomSocks5Route(s)
 	}
 }
 
@@ -332,6 +333,14 @@ func routesForMode(mode connectionMode, settings runtimeSettings, skipDirect boo
 }
 
 func primaryRoutesBeforeDirectWS(mode connectionMode, settings runtimeSettings) []routeKind {
+	if settings.OrderedPolicy {
+		var pre []routeKind
+		for _, route := range settings.OrderedRoutes {
+			if route == routeDirectWS { return pre }
+			pre = append(pre, route)
+		}
+		return nil // caller uses the full chain when Direct is disabled
+	}
 	return tgwsroute.PrimaryRoutesBeforeDirectWS(mode, toRouteSettings(settings))
 }
 
@@ -889,6 +898,7 @@ func runRouteChain(ctx context.Context, client net.Conn, session *initSession, l
 	mTag := mediaTag(isMedia)
 	target := fallbackTarget(dc, dst)
 	cfFailed := false
+	cfPoolExhausted := false
 	var lastFailRoute routeKind
 	var lastFailReason string
 
@@ -943,7 +953,11 @@ func runRouteChain(ctx context.Context, client net.Conn, session *initSession, l
 			}
 			lastFailRoute = routeCFProxyWS
 			lastFailReason = cfReason
+			cfPoolExhausted = cfPoolCanRecheck(cfReason)
 			if settings.Mode == modeCFOnly {
+				if cfPoolExhausted {
+					scheduleCFTimeoutRecheck(ctx, settings, dc)
+				}
 				if cfReason == "cfproxy_unavailable" || cfReason == "cfproxy_all_domains_failed" {
 					logWarn.Printf("[%s] DC%d%s CF proxy is unavailable in cf-only mode", label, dc, mTag)
 				} else {
@@ -972,14 +986,48 @@ func runRouteChain(ctx context.Context, client net.Conn, session *initSession, l
 		case routeDirectWS:
 			// Direct WS is handled by the caller before fallback chains.
 			continue
+		default:
+			if parseCustomSocks5Route(string(route)) == "" { continue }
+			endpoint, configured := settings.CustomSocks5[route]
+			if !configured { lastFailRoute, lastFailReason = route, "socks5_not_configured"; continue }
+			noteRouteConnectStarted(route)
+			routeInit, _ := session.prepareForRoute(routeTCPFallback)
+			remote, err := openCustomSocks5(ctx, endpoint, target, port, routeInit)
+			if err != nil {
+				lastFailRoute, lastFailReason = route, err.Error()
+				noteRouteConnectFailed(route, lastFailReason)
+				continue
+			}
+			noteRouteConnectSucceeded(route)
+			noteActiveRoute(route)
+			bridgeTCP(ctx, client, remote, label, dc, target, port, isMedia)
+			noteConnectionClosed(route)
+			recordAdaptiveSessionSuccess(route, dc, isMedia, 0, "", settings)
+			return true
 		}
 	}
 
 	if settings.Mode == modeWorkerOnly {
 		logWarn.Printf("[%s] DC%d%s no Worker route available in worker-only mode", label, dc, mTag)
 	}
+	if cfPoolExhausted {
+		scheduleCFTimeoutRecheck(ctx, settings, dc)
+	}
 	logWarn.Printf("[%s] DC%d%s no fallback available", label, dc, mTag)
 	return false
+}
+
+func cfPoolCanRecheck(reason string) bool {
+	return reason == "cfproxy_unavailable" || reason == "cfproxy_all_domains_failed"
+}
+
+func scheduleCFTimeoutRecheck(ctx context.Context, settings runtimeSettings, dc int) {
+	if ctx.Err() != nil || getRuntimeSettings().PolicyGen != settings.PolicyGen {
+		return
+	}
+	if cfPool.ScheduleExhaustedTimeoutRetry(effectiveWSHostDC(dc)) && logInfo != nil {
+		logInfo.Printf("CF exhausted timeout recheck scheduled dc=%d", dc)
+	}
 }
 
 func classifyCFFailure(err error) tgwsroute.CFFailureKind {

@@ -20,14 +20,11 @@ const (
 )
 
 const (
-	// Manka patch: upstream uses 6 hours here. These domains are the proxy's only route on this
-	// network, and a DNS failure is almost always local and transient (dnsproxy still starting at
-	// boot, the network not up yet, a DoH timeout). Six hours of "CF pool unavailable" with the
-	// module green is exactly the "Telegram is dead on mobile data" that made Manka vendor the core.
 	cachedUpstreamDNSCooldownSeconds = 30
 	cachedUpstreamSourceScoreBonus   = 4
 	cfDomainExplorationInterval      = 5
 	cfDomainExplorationMaxScoreGap   = 40
+	cfPoolEarlyTimeoutCheckSeconds   = 45.0
 )
 
 type cfDomainHealthKey struct {
@@ -73,17 +70,18 @@ type CFDomainSelection struct {
 }
 
 type CFDomainPool struct {
-	mu             sync.Mutex
-	manual         []string
-	cachedUpstream []string
-	builtin        []string
-	health         map[cfDomainHealthKey]*CFDomainHealth
-	inFlight       map[cfDomainHealthKey]struct{}
-	dcPreferred    map[int]string
-	selectionCount map[int]uint64
-	cachedCursor   int
-	builtinCursor  int
-	now            func() float64
+	mu                   sync.Mutex
+	manual               []string
+	cachedUpstream       []string
+	builtin              []string
+	health               map[cfDomainHealthKey]*CFDomainHealth
+	inFlight             map[cfDomainHealthKey]struct{}
+	dcPreferred          map[int]string
+	selectionCount       map[int]uint64
+	exhaustionRetryUntil map[int]float64
+	cachedCursor         int
+	builtinCursor        int
+	now                  func() float64
 }
 
 func NewCFDomainPool(now func() float64) *CFDomainPool {
@@ -93,11 +91,12 @@ func NewCFDomainPool(now func() float64) *CFDomainPool {
 		}
 	}
 	return &CFDomainPool{
-		health:         make(map[cfDomainHealthKey]*CFDomainHealth),
-		inFlight:       make(map[cfDomainHealthKey]struct{}),
-		dcPreferred:    make(map[int]string),
-		selectionCount: make(map[int]uint64),
-		now:            now,
+		health:               make(map[cfDomainHealthKey]*CFDomainHealth),
+		inFlight:             make(map[cfDomainHealthKey]struct{}),
+		dcPreferred:          make(map[int]string),
+		selectionCount:       make(map[int]uint64),
+		exhaustionRetryUntil: make(map[int]float64),
+		now:                  now,
 	}
 }
 
@@ -225,6 +224,18 @@ func (p *CFDomainPool) MarkSuccess(dc int, domain string, latencyMs int64) CFDom
 	return *health
 }
 
+// ResetTimeoutCooldowns drops network-specific penalties after validated connectivity changes.
+func (p *CFDomainPool) ResetTimeoutCooldowns() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, health := range p.health {
+		if health.LastFailureReason == CFFailureTimeout {
+			health.CooldownUntil = 0
+			health.ConsecutiveFailures = 0
+		}
+	}
+}
+
 func (p *CFDomainPool) ResetCooldowns() {
 	p.mu.Lock()
 	for _, health := range p.health {
@@ -232,6 +243,65 @@ func (p *CFDomainPool) ResetCooldowns() {
 		health.ConsecutiveFailures = 0
 	}
 	p.mu.Unlock()
+}
+
+// ScheduleExhaustedTimeoutRetry shortens at most one network timeout if the caller
+// exhausted every permitted fallback. It schedules eligibility for an ordinary client
+// request; it never starts a dial, overrides restrictions, or creates another worker.
+func (p *CFDomainPool) ScheduleExhaustedTimeoutRetry(dc int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := p.now()
+	if now < p.exhaustionRetryUntil[dc] {
+		return false
+	}
+
+	protected := make(map[string]bool)
+	for key, health := range p.health {
+		if now < health.CooldownUntil &&
+			(health.LastFailureReason == CFFailureForbidden || health.LastFailureReason == CFFailureRateLimit) {
+			protected[key.Domain] = true
+		}
+	}
+	for key := range p.inFlight {
+		protected[key.Domain] = true
+	}
+
+	seen := make(map[string]bool)
+	var chosen *CFDomainHealth
+	var chosenAt float64
+	for _, domains := range [][]string{p.manual, p.cachedUpstream, p.builtin} {
+		for _, domain := range domains {
+			if seen[domain] {
+				continue
+			}
+			seen[domain] = true
+			key := cfDomainHealthKey{DC: dc, Domain: domain}
+			if _, busy := p.inFlight[key]; busy {
+				return false
+			}
+			health := p.health[key]
+			if health == nil || now >= health.CooldownUntil {
+				return false
+			}
+			if health.LastFailureReason != CFFailureTimeout || protected[domain] {
+				continue
+			}
+			retryAt := maxFloat(now, health.LastFailureAt+cfPoolEarlyTimeoutCheckSeconds)
+			if retryAt < health.CooldownUntil && (chosen == nil || retryAt < chosenAt) {
+				chosen, chosenAt = health, retryAt
+			}
+		}
+	}
+	if chosen == nil {
+		return false
+	}
+
+	// Do not issue another early probe before the selected endpoint's old window
+	// expires, even if the early attempt itself times out.
+	p.exhaustionRetryUntil[dc] = chosen.CooldownUntil
+	chosen.CooldownUntil = chosenAt
+	return true
 }
 
 func (p *CFDomainPool) IsCoolingDown(dc int, domain string) bool {

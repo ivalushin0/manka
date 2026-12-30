@@ -1,4 +1,5 @@
-﻿package main
+package main
+
 import (
 	"fmt"
 	"strings"
@@ -8,7 +9,7 @@ import (
 )
 
 var (
-	lastMetricsRoute     atomic.Value // string вЂ” legacy alias of active route kind
+	lastMetricsRoute     atomic.Value // string — legacy alias of active route kind
 	lastActiveRouteKind  atomic.Value // string
 	lastMetricsTransport atomic.Value // string: websocket | tcp
 	lastMetricsLatency   atomic.Int64
@@ -16,7 +17,7 @@ var (
 )
 
 func transportForRoute(route routeKind) string {
-	if route == routeTCPFallback {
+	if route == routeTCPFallback || route == routeAWGWarp || parseCustomSocks5Route(string(route)) != "" {
 		return "tcp"
 	}
 	return "websocket"
@@ -77,11 +78,9 @@ func updateProxyMetrics(route routeKind, latencyMs int64, errReason string) {
 func exportProxyStatus() string {
 	settings := getRuntimeSettings()
 	running := 0
-	globalMu.Lock()
-	if globalCancel != nil {
+	if socks5Runtime.isRunning() {
 		running = 1
 	}
-	globalMu.Unlock()
 
 	activeRoute := ""
 	if v := lastActiveRouteKind.Load(); v != nil {
@@ -170,7 +169,7 @@ func boolInt(v bool) int {
 
 //export GetProxyStatus
 func GetProxyStatus() string {
-	return (exportProxyStatus())
+	return exportProxyStatus()
 }
 
 func init() {

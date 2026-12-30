@@ -134,7 +134,7 @@ fetch_xray() {
 # route policy (see vendor/tgws/UPSTREAM.md). Pure Go, static, no NDK.
 build_tgws_core() {
 	echo "== vendor/tgws (tg-ws-proxy core)"
-	echo "tgwsproxy=vendored-d288f65" >> "$versions_file"
+	echo "tgwsproxy=vendored-v1.11.12" >> "$versions_file"
 	bash "$(dirname "$0")/build-tgws.sh" "$OUT"
 }
 

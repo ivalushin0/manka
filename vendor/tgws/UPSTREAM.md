@@ -5,8 +5,9 @@ The proxy runtime that serves Telegram in the module. A CLI build of the Go core
 `TgWsProxy` Android app ([Regstar2/tg-ws-proxy-android](https://github.com/Regstar2/tg-ws-proxy-android)),
 based on [Flowseal/tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy).
 
-- Upstream commit: `d288f6557eab5a621c9f63c34eb9d6fa72fcb4f9` (2026-11-20, "sync Android routing and
-  CF Proxy WS/80 switch")
+- Upstream release: `Regstar2/tg-ws-proxy-android` `v1.11.12` (2026-12-28, `native/tgwsproxy`:
+  bounded CF exhaustion retry, stale direct TCP IP timeout reset after network recovery, provisional
+  DC5 route, Worker cooldown refill fixes, custom SOCKS5 egress route support)
 - License: GPL-3.0 (see `LICENSE` in this directory); it replaces the MIT license of Manka itself,
   because the module distributes this code.
 

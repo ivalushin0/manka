@@ -10,6 +10,7 @@ SRC=$(cd "$(dirname "$0")/.." && pwd)/vendor/tgws
 mkdir -p "$OUT/libs/arm64-v8a" "$OUT/libs/armeabi-v7a"
 
 cd "$SRC"
+CGO_ENABLED=0 go test ./tgwsroute/... ./mtproxyfrontend/...
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags '-s -w' -o "$OUT/libs/arm64-v8a/tgwsproxy" .
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags '-s -w' -o "$OUT/libs/armeabi-v7a/tgwsproxy" .
 

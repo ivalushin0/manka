@@ -1,4 +1,5 @@
-﻿package main
+package main
+
 import (
 	"bufio"
 	"context"
@@ -25,6 +26,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
 	"tg-ws-proxy/mtproxyfrontend"
 	"tg-ws-proxy/tgwsroute"
 )
@@ -73,7 +75,6 @@ type androidLogWriter struct{}
 
 func (w androidLogWriter) Write(p []byte) (n int, err error) {
 	_, _ = os.Stderr.Write(p)
-
 	return len(p), nil
 }
 
@@ -551,9 +552,16 @@ func fallbackTarget(dc int, dst string) string {
 	return dst
 }
 
+type socks5AttemptedRoutesKey struct{}
+
 func runFallbackChain(ctx context.Context, client net.Conn, session *initSession, label string, dst string, port int, fallbackReason string) bool {
 	settings := getRuntimeSettings()
 	routes := adaptiveRoutesForMode(settings.Mode, settings, true, session.dc, session.isMedia)
+	if attempted, ok := ctx.Value(socks5AttemptedRoutesKey{}).(map[routeKind]bool); ok && settings.OrderedPolicy {
+		var remaining []routeKind
+		for _, route := range routes { if !attempted[route] { remaining = append(remaining, route) } }
+		routes = remaining
+	}
 	if len(routes) > 0 && strings.TrimSpace(fallbackReason) != "" {
 		noteFallbackActivated(routes[0], fallbackReason)
 	}
@@ -591,7 +599,7 @@ func wsConnectViaResolvedDomain(domain, path string, timeout float64) (*RawWebSo
 }
 
 // ---------------------------------------------------------------------------
-// XOR mask вЂ” optimized 8-byte processing
+// XOR mask — optimized 8-byte processing
 // ---------------------------------------------------------------------------
 
 func xorMask(data, mask []byte) []byte {
@@ -1679,7 +1687,7 @@ func (p *WsPool) CloseAll() {
 var wsPool = newWsPool()
 
 // ---------------------------------------------------------------------------
-// WorkerWsPool вЂ” idle /apiws preconnect pool for cf_worker_ws.
+// WorkerWsPool — idle /apiws preconnect pool for cf_worker_ws.
 // ---------------------------------------------------------------------------
 
 var workerWsPreconnectEnabled = false
@@ -1819,13 +1827,15 @@ func workerWebSocketReusable(ws *RawWebSocket) bool {
 }
 
 type WorkerWsPool struct {
-	mu        sync.Mutex
-	idle      map[WorkerPoolKey][]poolEntry
-	refilling map[WorkerPoolKey]bool
-	dialer    workerPoolDialer
-	reusable  func(*RawWebSocket) bool
-	now       func() float64
-	maxAge    float64
+	mu           sync.Mutex
+	idle         map[WorkerPoolKey][]poolEntry
+	refilling    map[WorkerPoolKey]uint64
+	nextRefillID uint64
+	dialer       workerPoolDialer
+	reusable     func(*RawWebSocket) bool
+	now          func() float64
+	circuitNow   func() time.Time
+	maxAge       float64
 }
 
 func newWorkerWsPool(dialer workerPoolDialer) *WorkerWsPool {
@@ -1833,12 +1843,13 @@ func newWorkerWsPool(dialer workerPoolDialer) *WorkerWsPool {
 		dialer = defaultWorkerPoolDialer{}
 	}
 	return &WorkerWsPool{
-		idle:      make(map[WorkerPoolKey][]poolEntry),
-		refilling: make(map[WorkerPoolKey]bool),
-		dialer:    dialer,
-		reusable:  workerWebSocketReusable,
-		now:       monoNow,
-		maxAge:    100.0,
+		idle:       make(map[WorkerPoolKey][]poolEntry),
+		refilling:  make(map[WorkerPoolKey]uint64),
+		dialer:     dialer,
+		reusable:   workerWebSocketReusable,
+		now:        monoNow,
+		circuitNow: time.Now,
+		maxAge:     100.0,
 	}
 }
 
@@ -1873,35 +1884,67 @@ func (p *WorkerWsPool) Get(key WorkerPoolKey) *RawWebSocket {
 	return nil
 }
 
-func (p *WorkerWsPool) scheduleRefillLocked(key WorkerPoolKey) {
-	if !workerWsPreconnectActive() || workerWsPreconnectTargetSize() <= 0 || p.refilling[key] {
-		return
-	}
-	p.refilling[key] = true
-	go p.refill(key)
+func (p *WorkerWsPool) canRefill(domain string) bool {
+	_, blocked := activeWorkerCircuit(domain, p.circuitNow())
+	return !blocked
 }
 
-func (p *WorkerWsPool) refill(key WorkerPoolKey) {
+func (p *WorkerWsPool) scheduleRefillLocked(key WorkerPoolKey) bool {
+	if !workerWsPreconnectActive() || workerWsPreconnectTargetSize() <= 0 ||
+		p.refilling[key] != 0 || !p.canRefill(key.WorkerDomain) {
+		return false
+	}
+	p.nextRefillID++
+	refillID := p.nextRefillID
+	p.refilling[key] = refillID
+	go p.refill(key, refillID)
+	return true
+}
+
+func (p *WorkerWsPool) refill(key WorkerPoolKey, refillID uint64) {
 	defer func() {
 		p.mu.Lock()
-		delete(p.refilling, key)
+		// CloseAll invalidates old refills without touching the ownership
+		// of a newer refill for the same key.
+		if p.refilling[key] == refillID {
+			delete(p.refilling, key)
+		}
 		p.mu.Unlock()
 	}()
 
 	p.mu.Lock()
-	needed := workerWsPreconnectTargetSize() - len(p.idle[key])
-	p.mu.Unlock()
-	if needed <= 0 {
+	if p.refilling[key] != refillID {
+		p.mu.Unlock()
 		return
 	}
+	needed := workerWsPreconnectTargetSize() - len(p.idle[key])
+	p.mu.Unlock()
 
 	for i := 0; i < needed; i++ {
+		p.mu.Lock()
+		canDial := p.refilling[key] == refillID && p.canRefill(key.WorkerDomain)
+		p.mu.Unlock()
+		if !canDial {
+			return
+		}
+
 		ws, err := p.dialer.DialWorker(key)
+		p.mu.Lock()
+		if p.refilling[key] != refillID || !p.canRefill(key.WorkerDomain) {
+			p.mu.Unlock()
+			if ws != nil {
+				ws.Close()
+			}
+			return
+		}
 		if err != nil || ws == nil {
 			stats.workerWsPreconnectRefillErr.Add(1)
+			p.mu.Unlock()
+			if ws != nil {
+				ws.Close()
+			}
 			continue
 		}
-		p.mu.Lock()
 		p.idle[key] = append(p.idle[key], poolEntry{ws: ws, created: p.now()})
 		p.mu.Unlock()
 	}
@@ -1914,11 +1957,14 @@ func (p *WorkerWsPool) Warmup(settings runtimeSettings, workerDomains []string) 
 	keys := workerWarmupKeys(settings, workerDomains)
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	scheduled := 0
 	for _, key := range keys {
-		p.scheduleRefillLocked(key)
+		if p.scheduleRefillLocked(key) {
+			scheduled++
+		}
 	}
-	if len(keys) > 0 && logInfo != nil {
-		logInfo.Printf("Worker pool warmup scheduled for %d effective non-media target(s) across %d worker(s)", len(keys), len(workerDomains))
+	if scheduled > 0 && logInfo != nil {
+		logInfo.Printf("Worker pool warmup scheduled for %d effective non-media target(s) across %d worker(s)", scheduled, len(workerDomains))
 	}
 }
 
@@ -2616,6 +2662,16 @@ func handleClient(ctx context.Context, conn net.Conn) {
 	dcOptMu.RUnlock()
 
 	if !dcOk {
+		// A configured custom egress can CONNECT to the original Telegram IP
+		// without a DC mapping. Never invent Direct/TCP outside this ordered chain.
+		if settings.OrderedPolicy && len(settings.CustomSocks5) > 0 {
+			var candidates []routeKind
+			for _, route := range settings.OrderedRoutes {
+				if parseCustomSocks5Route(string(route)) != "" || route == routeTCPFallback { candidates = append(candidates, route) }
+			}
+			runRouteChain(ctx, conn, session, label, dst, port, candidates)
+			return
+		}
 		if tgwsroute.IsUnknownTelegramWithoutDCMapping(dst) {
 			reason := tgwsroute.FailTelegramIPv6UnknownDCNoMapping
 			if addr, err := netip.ParseAddr(dst); err == nil && addr.Is4() {
@@ -2710,6 +2766,11 @@ func handleClient(ctx context.Context, conn net.Conn) {
 			label, dc, mTag, settings.Mode)
 		if runRouteChain(ctx, conn, session, label, dst, port, pre) {
 			return
+		}
+		if settings.OrderedPolicy {
+			attempted := make(map[routeKind]bool)
+			for _, route := range pre { attempted[route] = true }
+			ctx = context.WithValue(ctx, socks5AttemptedRoutesKey{}, attempted)
 		}
 		noteFallbackActivated(routeDirectWS, "primary_routes_exhausted")
 	}
@@ -2894,6 +2955,10 @@ func handleClient(ctx context.Context, conn net.Conn) {
 			label, dc, mTag, joinAddr(dst, port), err)
 		logDebug.Printf("[%s] reconnecting via TCP fallback (WS broken): %v", label, err)
 		ws.Close()
+		if settings.OrderedPolicy {
+			runFallbackChain(ctx, conn, session, label, dst, port, "direct_ws_init_failed")
+			return
+		}
 		fallbackInit, _ := session.prepareForRoute(routeTCPFallback)
 		tcpFallback(ctx, conn, dst, port, fallbackInit, label, dc, isMedia)
 		return
@@ -2957,8 +3022,17 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 	logInfo.Printf("    SOCKS5 proxy -> %s:%d  (no user/pass)", host, port)
 	logInfo.Println(strings.Repeat("=", 60))
 
+	var maintenance sync.WaitGroup
+	runMaintenance := func(fn func()) {
+		maintenance.Add(1)
+		go func() {
+			defer maintenance.Done()
+			fn()
+		}()
+	}
+
 	// Stats logger
-	go func() {
+	runMaintenance(func() {
 		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -2984,7 +3058,7 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 				logInfo.Printf("stats: %s idle=%d | ws_bl: %s", stats.Summary(), idleCount, bl)
 			}
 		}
-	}()
+	})
 
 	settings := getRuntimeSettings()
 	skipWarmup := settings.Mode == modeCFOnly || settings.Mode == modeWorkerOnly ||
@@ -2997,13 +3071,13 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 		wsPool.Warmup(dcOptMap)
 
 		// Periodic pool maintenance
-		go wsPool.Maintain(srvCtx, dcOptMap)
+		runMaintenance(func() { wsPool.Maintain(srvCtx, dcOptMap) })
 	}
 	workerDomains := workerWarmupDomains(settings)
 	workerPreconnectActive := workerWsPreconnectActiveForSettings(settings)
 	if settings.workerRouteAvailable() && workerPreconnectActive && len(workerDomains) > 0 {
 		workerPool.Warmup(settings, workerDomains)
-		go workerPool.Maintain(srvCtx, settings, workerDomains)
+		runMaintenance(func() { workerPool.Maintain(srvCtx, settings, workerDomains) })
 		logInfo.Printf("  Worker WS preconnect enabled domains=%d", len(workerDomains))
 	} else {
 		logInfo.Printf("  Worker WS preconnect skipped enabled=%t route_available=%t domains=%d",
@@ -3015,8 +3089,11 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 	var listenerMu sync.Mutex
 	currentListener := listener
 
-	// Accept loop
+	// Join the accept loop before waiting for its handlers. Otherwise an
+	// accepted client can add itself to the group after shutdown starts.
+	acceptDone := make(chan struct{})
 	go func() {
+		defer close(acceptDone)
 		current := listener
 		for {
 			conn, err := current.Accept()
@@ -3044,6 +3121,11 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 							continue
 						}
 						listenerMu.Lock()
+						if srvCtx.Err() != nil {
+							_ = next.Close()
+							listenerMu.Unlock()
+							return
+						}
 						currentListener = next
 						listenerMu.Unlock()
 						current = next
@@ -3053,11 +3135,19 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 					continue
 				}
 			}
+			if srvCtx.Err() != nil {
+				_ = conn.Close()
+				return
+			}
 			activeConns.Add(1)
-			go func() {
+			go func(conn net.Conn) {
 				defer activeConns.Done()
+				// Closing the listener cannot interrupt reads on a socket it
+				// has already accepted (e.g. an incomplete local request).
+				stopClose := context.AfterFunc(srvCtx, func() { _ = conn.Close() })
+				defer stopClose()
 				handleClient(srvCtx, conn)
-			}()
+			}(conn)
 		}
 	}()
 
@@ -3068,19 +3158,17 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 	_ = currentListener.Close()
 	listenerMu.Unlock()
 
-	// Wait for active connections with timeout
-	done := make(chan struct{})
-	go func() {
-		activeConns.Wait()
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		logInfo.Println("All connections closed gracefully")
-	case <-time.After(30 * time.Second):
-		logWarn.Println("Graceful shutdown timed out after 30s")
-	}
+	<-acceptDone
+	// Report a slow drain but never hand the shared runtime to a new run
+	// while old handlers are still allowed to publish state.
+	warn := logWarn
+	slowShutdown := time.AfterFunc(30*time.Second, func() {
+		warn.Println("Still waiting for SOCKS5 connections to close after 30s")
+	})
+	activeConns.Wait()
+	maintenance.Wait()
+	slowShutdown.Stop()
+	logInfo.Println("All connections closed gracefully")
 
 	// Close pool connections
 	wsPool.CloseAll()
@@ -3241,6 +3329,10 @@ func parseRuntimeConfig(raw string) (map[int]string, runtimeSettings, error) {
 				settings.MtProtoWorkerPreconnect = parseBoolValue(val)
 			case "force_test_dc":
 				settings.ForceTestDC = parseBoolValue(val)
+			case "custom_socks5_routes":
+				endpoints, err := parseCustomSocks5Endpoints(val)
+				if err != nil { return nil, settings, err }
+				settings.CustomSocks5 = endpoints
 			case "route_order":
                 routes, err := parseOrderedRoutes(val)
                 if err != nil { return nil, settings, err }
@@ -3339,9 +3431,7 @@ func parseCachedCFDomains(raw string) ([]string, bool) {
 // ---------------------------------------------------------------------------
 
 var (
-	globalCtx    context.Context
-	globalCancel context.CancelFunc
-	globalMu     sync.Mutex
+	socks5Runtime socks5Lifecycle
 
 	mtProtoRuntime              = mtproxyfrontend.NewRuntime(mtProtoLogWriter{}, newMtProtoRouteConnector())
 	mtProtoWorkerPreconnectMu   sync.Mutex
@@ -3403,62 +3493,27 @@ func stopMtProtoWorkerPreconnect(closePool bool) {
 	}
 }
 
-//export StartProxy
-func StartProxy(cHost string, port int, cDcIps string, verbose int) int {
-	globalMu.Lock()
-	defer globalMu.Unlock()
-
-	if globalCancel != nil {
-		return -1 // Already running
-	}
-
-	host := (cHost)
-	goPort := int(port)
-	dcIpsStr := (cDcIps)
-	isVerbose := int(verbose) != 0
-
-	initLogging(isVerbose)
-
-	dcOptMap, settings, err := parseRuntimeConfig(dcIpsStr)
-	if err != nil {
-		logError.Printf("parseRuntimeConfig: %v", err)
-		return -2
-	}
-	setRuntimeSettings(settings)
-	setCfProxyConfig(settings.CF)
-
-	globalCtx, globalCancel = context.WithCancel(context.Background())
-
-	started := make(chan error, 1)
-	go func() {
-		if err := runProxy(globalCtx, host, goPort, dcOptMap, started); err != nil {
-			logError.Printf("runProxy error: %v", err)
+func startSocks5Proxy(host string, port int, runtimeConfig string, verbose bool) int {
+	if socks5AdbFixtureBuild && port == 41080 { return -2 } // reserved for adb reverse only
+	return socks5Runtime.start(func() (socks5Serve, int) {
+		initLogging(verbose)
+		dcOptMap, settings, err := parseRuntimeConfig(runtimeConfig)
+		if err != nil {
+			logError.Printf("parseRuntimeConfig: %v", err)
+			return nil, -2
 		}
-	}()
-	if err := <-started; err != nil {
-		globalCancel()
-		globalCancel = nil
-		globalCtx = nil
-		return -3
-	}
-
-	return 0
+		setRuntimeSettings(settings)
+		setCfProxyConfig(settings.CF)
+		return func(ctx context.Context, started chan<- error) {
+			if err := runProxy(ctx, host, port, dcOptMap, started); err != nil {
+				logError.Printf("runProxy error: %v", err)
+			}
+		}, 0
+	}, resetStoppedSocks5State)
 }
 
-//export StopProxy
-func StopProxy() int {
-	globalMu.Lock()
-	defer globalMu.Unlock()
 
-	if globalCancel == nil {
-		return -1
-	}
-
-	globalCancel()
-	globalCancel = nil
-	globalCtx = nil
-
-	// Reset state
+func resetStoppedSocks5State() {
 	stats.Reset()
 
 	wsBlackMu.Lock()
@@ -3469,180 +3524,28 @@ func StopProxy() int {
 	dcFailUntil = make(map[[2]int]float64)
 	dcFailMu.Unlock()
 
-	wsPool.CloseAll()
-	workerPool.CloseAll()
 	resetWorkerRouteCooldowns()
-	clearDirectIPCooldowns()
 	resetProxyRouteDisplayState()
-
-	return 0
 }
 
-//export StartMtProtoProxy
-func StartMtProtoProxy(cHost string, port int, cSecret string, cRuntimeConfig string, verbose int) int {
-	isVerbose := int(verbose) != 0
-	initLogging(isVerbose)
 
-	dcOptMap, settings, err := parseRuntimeConfig((cRuntimeConfig))
-	if err != nil {
-		logError.Printf("MTProto parseRuntimeConfig: %v", err)
-		return -4
-	}
-	if err := validateMtProtoRequestedRoutes(settings); err != nil {
-		logError.Printf("MTProto frontend start rejected before runtime change: %v", err)
-		return -4
-	}
-	setRuntimeSettings(settings)
-	setCfProxyConfig(settings.CF)
-	dcOptMu.Lock()
-	dcOpt = dcOptMap
-	dcOptMu.Unlock()
-
-	result := mtProtoRuntime.Start(mtproxyfrontend.Config{
-		Host:                      (cHost),
-		Port:                      int(port),
-		Secret:                    (cSecret),
-		FakeTLSDomain:             settings.MtProtoFakeTLSDomain,
-		FakeTLSMaskingPassthrough: settings.MtProtoMaskingPassthrough,
-		ForceTestDC:               settings.ForceTestDC,
-		Verbose:                   isVerbose,
-	})
-	if result.Err == nil {
-		startMtProtoWorkerPreconnect(dcOptMap, settings)
-		return 0
-	}
-	switch result.Status {
-	case mtproxyfrontend.StatusFailedInvalidSecret:
-		return -2
-	case mtproxyfrontend.StatusFailedPortInUse:
-		return -3
-	default:
-		return -4
-	}
+func StartProxy(cHost string, port int, cDcIps string, verbose int) int {
+	return startSocks5Proxy(cHost, port, cDcIps, verbose != 0)
 }
 
-//export UpdateMtProtoRoutePolicy
-// Atomically change policy for future MTProto sessions without restarting the listener.
-func UpdateMtProtoRoutePolicy(cRuntimeConfig string) int {
-    dcMap, settings, err := parseRuntimeConfig((cRuntimeConfig))
-    if err != nil || !settings.OrderedPolicy {
-        if logError != nil { logError.Printf("MTProto route policy update rejected: %v", err) }
-        return -4
-    }
-    if err := validateMtProtoRequestedRoutes(settings); err != nil {
-        if logError != nil { logError.Printf("MTProto route policy update rejected: %v", err) }
-        return -4
-    }
-    // Configure a newly enabled AWG route before publishing the new policy.
-    // Unconfigured AWG may be skipped only when another explicitly allowed path exists.
-    if settings.AllowAWG {
-        previous := globalAWGWarpRouteRuntime.Policy()
-        if settings.AWGConfigPath == "" && len(settings.OrderedRoutes) == 1 {
-            return -4
-        }
-        if settings.AWGConfigPath != "" &&
-            (!previous.Enabled || previous.ConfigPath != settings.AWGConfigPath) {
-            if err := globalAWGWarpRouteRuntime.Configure(
-                settings.AWGConfigPath, true, false, len(settings.OrderedRoutes) > 1,
-            ); err != nil {
-                if logWarn != nil { logWarn.Printf("AWG route configuration failed: %v", err) }
-                if len(settings.OrderedRoutes) == 1 { return -4 }
-            }
-        }
-    }
-    setRuntimeSettings(settings)
-    setCfProxyConfig(settings.CF)
-    dcOptMu.Lock()
-    dcOpt = dcMap
-    dcOptMu.Unlock()
-    // Cancel preconnect for routes removed from the policy. Keep connections
-    // already owned by existing sessions; do not close the Worker pool here.
-    startMtProtoWorkerPreconnect(dcMap, settings)
-    if logInfo != nil {
-        logInfo.Printf("MTProto route policy updated network=%s order=%s generation=%d",
-            settings.NetworkProfileType, strings.Join(routeKindStrings(settings.OrderedRoutes), "|"),
-            getRuntimeSettings().PolicyGen)
-    }
-    return 0
+func StopProxy() int {
+	return socks5Runtime.stop()
 }
 
-//export StopMtProtoProxy
-func StopMtProtoProxy() int {
-	if err := mtProtoRuntime.Stop(); err != nil {
-		return -1
-	}
-	stopMtProtoWorkerPreconnect(true)
-	return 0
+func ResetNetworkTimeouts() {
+	clearDirectIPCooldowns()
+	clearDirectTCPIPTimeouts()
+	cfPool.ResetTimeoutCooldowns()
 }
 
-//export GetMtProtoProxyStatus
-func GetMtProtoProxyStatus() string {
-	return (mtProtoRuntime.StatusString())
-}
-
-//export SetPoolSize
-func SetPoolSize(size int) {
-	n := int(size)
-	if n < 0 {
-		n = 0
-	}
-	if n > 16 {
-		n = 16
-	}
-	poolSize = n
-	if logInfo != nil {
-		logInfo.Printf("Pool size set to %d", n)
-	}
-}
-
-//export GetStats
-func GetStats() string {
-	s := stats.Summary()
-	return (s)
-}
-
-//export ResetCFDomainCooldowns
 func ResetCFDomainCooldowns() {
 	cfPool.ResetCooldowns()
 }
-
-//export SetCachedCFDomains
-func SetCachedCFDomains(cDomains string) {
-	domains, ok := parseCachedCFDomains((cDomains))
-	if !ok {
-		return
-	}
-	settings := getRuntimeSettings()
-	settings.CFCachedUpstream = domains
-	setRuntimeSettings(settings)
-}
-
-//export SetManualCFDomains
-func SetManualCFDomains(cDomains string) {
-	domains := parseCFDomains((cDomains))
-	settings := getRuntimeSettings()
-	settings.CFManualDomains = domains
-	if len(domains) > 0 {
-		settings.CF.Domain = domains[0]
-	}
-	setRuntimeSettings(settings)
-}
-
-//export GetAdaptiveRouteStats
-func GetAdaptiveRouteStats() string {
-	return (exportAdaptiveRouteStats())
-}
-
-//export ResetAdaptiveRouteStats
-func ResetAdaptiveRouteStats(all int) {
-	resetAdaptiveRouteStats(int(all) != 0, "")
-}
-
-//export ResetAdaptiveNetworkRouteStats
-func ResetAdaptiveNetworkRouteStats(cProfileID string) {
-	resetAdaptiveRouteStats(false, (cProfileID))
-}
-
 // ---------------------------------------------------------------------------
 // Standalone main
 // ---------------------------------------------------------------------------
