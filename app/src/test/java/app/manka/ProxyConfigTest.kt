@@ -43,9 +43,11 @@ class ProxyConfigTest {
         val o = s.outbound
         assertEquals("vless", o.str("protocol"))
         assertEquals("proxy", o.str("tag"))
-        val user = o.obj("settings")["vnext"]!!.jsonArray[0].jsonObject["users"]!!.jsonArray[0].jsonObject
-        assertEquals(uuid, user.str("id"))
-        assertEquals("xtls-rprx-vision", user.str("flow"))
+        val settings = o.obj("settings")
+        assertEquals("203.0.113.10", settings.str("address"))
+        assertEquals("443", settings.str("port"))
+        assertEquals(uuid, settings.str("id"))
+        assertEquals("xtls-rprx-vision", settings.str("flow"))
         val r = o.obj("streamSettings").obj("realitySettings")
         assertEquals("www.microsoft.com", r.str("serverName"))
         assertEquals("6ba85179e30d4fc2", r.str("shortId"))
@@ -88,13 +90,12 @@ class ProxyConfigTest {
         keep("trojan", t)
         val cred = Base64.getUrlEncoder().withoutPadding().encodeToString("chacha20-ietf-poly1305:p@ss".toByteArray())
         val ss = ProxyConfig.parse("ss://$cred@198.51.100.7:8388#ss")
-        val server = ss.outbound.obj("settings")["servers"]!!.jsonArray[0].jsonObject
+        val server = ss.outbound.obj("settings")
         assertEquals("chacha20-ietf-poly1305", server.str("method"))
         assertEquals("p@ss", server.str("password"))
         keep("shadowsocks", ss)
         val legacy = Base64.getEncoder().encodeToString("aes-256-gcm:pw@198.51.100.8:8388".toByteArray())
-        assertEquals("198.51.100.8", ProxyConfig.parse("ss://$legacy").outbound.obj("settings")["servers"]!!
-            .jsonArray[0].jsonObject.str("address"))
+        assertEquals("198.51.100.8", ProxyConfig.parse("ss://$legacy").outbound.obj("settings").str("address"))
     }
 
     /** AmneziaVPN share format: vpn:// + base64url(4-byte size + zlib(json)). */
@@ -109,9 +110,29 @@ class ProxyConfigTest {
 
     @Test
     fun amnezia() {
+        // Legacy AmneziaVPN JSON with vnext[] must be auto-normalized for Xray v26.12+
+        val legacyVlessOutbound = buildJsonObject {
+            put("protocol", "vless")
+            put("settings", buildJsonObject {
+                put("vnext", buildJsonArray {
+                    add(buildJsonObject {
+                        put("address", "203.0.113.10")
+                        put("port", 443)
+                        put("users", buildJsonArray {
+                            add(buildJsonObject {
+                                put("id", uuid)
+                                put("encryption", "none")
+                                put("flow", "xtls-rprx-vision")
+                            })
+                        })
+                    })
+                })
+            })
+            put("streamSettings", ProxyConfig.parse(reality).outbound["streamSettings"]!!)
+        }
         val xrayConfig = buildJsonObject {
             put("inbounds", buildJsonArray { add(buildJsonObject { put("protocol", "socks"); put("port", 10808) }) })
-            put("outbounds", buildJsonArray { add(ProxyConfig.parse(reality).outbound) })
+            put("outbounds", buildJsonArray { add(legacyVlessOutbound) })
         }.toString()
         val key = amneziaKey(buildJsonObject {
             put("containers", buildJsonArray {
@@ -125,6 +146,8 @@ class ProxyConfigTest {
         }.toString())
         val s = ProxyConfig.parse(key)
         assertEquals("vless", s.outbound.str("protocol"))
+        assertEquals("203.0.113.10", s.outbound.obj("settings").str("address"))
+        assertEquals(uuid, s.outbound.obj("settings").str("id"))
         keep("amnezia", s)
 
         val awgOnly = amneziaKey("""{"containers":[{"container":"amnezia-awg","awg":{"last_config":"{}"}}]}""")

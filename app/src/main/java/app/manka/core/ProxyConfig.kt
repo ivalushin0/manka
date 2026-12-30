@@ -110,8 +110,13 @@ object ProxyConfig {
             if (only != null) add(buildJsonObject {
                 put("tag", "direct")
                 put("protocol", "freedom")
-                putJsonObject("settings") { put("domainStrategy", "UseIPv4") }
-                putJsonObject("streamSettings") { putJsonObject("sockopt") { put("mark", DIRECT_MARK) } }
+                putJsonObject("settings") {}
+                putJsonObject("streamSettings") {
+                    putJsonObject("sockopt") {
+                        put("mark", DIRECT_MARK)
+                        put("domainStrategy", "UseIPv4")
+                    }
+                }
             })
         }
         if (only != null) putJsonObject("routing") {
@@ -174,19 +179,11 @@ object ProxyConfig {
             put("tag", "proxy")
             put("protocol", "vless")
             putJsonObject("settings") {
-                putJsonArray("vnext") {
-                    add(buildJsonObject {
-                        put("address", l.host)
-                        put("port", l.port)
-                        putJsonArray("users") {
-                            add(buildJsonObject {
-                                put("id", l.user)
-                                put("encryption", l.params["encryption"]?.takeIf { it.isNotBlank() } ?: "none")
-                                l.params["flow"]?.takeIf { it.isNotBlank() }?.let { put("flow", it) }
-                            })
-                        }
-                    })
-                }
+                put("address", l.host)
+                put("port", l.port)
+                put("id", l.user)
+                put("encryption", l.params["encryption"]?.takeIf { it.isNotBlank() } ?: "none")
+                l.params["flow"]?.takeIf { it.isNotBlank() }?.let { put("flow", it) }
             }
             put("streamSettings", stream(l))
         }
@@ -200,9 +197,9 @@ object ProxyConfig {
             put("tag", "proxy")
             put("protocol", "trojan")
             putJsonObject("settings") {
-                putJsonArray("servers") {
-                    add(buildJsonObject { put("address", l.host); put("port", l.port); put("password", l.user) })
-                }
+                put("address", l.host)
+                put("port", l.port)
+                put("password", l.user)
             }
             put("streamSettings", stream(l.copy(params = p)))
         }
@@ -225,12 +222,10 @@ object ProxyConfig {
             put("tag", "proxy")
             put("protocol", "shadowsocks")
             putJsonObject("settings") {
-                putJsonArray("servers") {
-                    add(buildJsonObject {
-                        put("address", l.host); put("port", l.port)
-                        put("method", method); put("password", password)
-                    })
-                }
+                put("address", l.host)
+                put("port", l.port)
+                put("method", method)
+                put("password", password)
             }
         }
         return Server(out, "Shadowsocks · ${l.host}:${l.port}")
@@ -341,17 +336,54 @@ object ProxyConfig {
 
     private val SERVICE = setOf("freedom", "blackhole", "dns", "loopback")
 
+    /**
+     * Xray-core v26.12+ removed the legacy `vnext[]` / `servers[]` wrappers in favour of flat
+     * settings (`address`, `port`, `id`/`password`, ...). Normalize imported AmneziaVPN / JSON
+     * outbounds so older share keys keep working seamlessly on newer Xray binaries.
+     */
+    private fun normalizeOutboundSettings(proto: String, settings: JsonObject?): JsonObject? {
+        if (settings == null || "address" in settings) return settings
+        return when (proto.lowercase()) {
+            "vless" -> {
+                val first = (settings["vnext"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return settings
+                val user = (first["users"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return settings
+                buildJsonObject {
+                    first["address"]?.let { put("address", it) }
+                    first["port"]?.let { put("port", it) }
+                    user["id"]?.let { put("id", it) }
+                    put("encryption", user["encryption"] ?: JsonPrimitive("none"))
+                    user["flow"]?.let { put("flow", it) }
+                    user["level"]?.let { put("level", it) }
+                }
+            }
+            "trojan", "shadowsocks" -> {
+                val first = (settings["servers"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return settings
+                first
+            }
+            else -> settings
+        }
+    }
+
     /** A client Xray config (e.g. AmneziaVPN's): its first proxy outbound. */
     private fun fromXrayConfig(cfg: JsonObject): Server {
         val outs = (cfg["outbounds"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val o = outs.firstOrNull { it["protocol"]?.jsonPrimitive?.contentOrNull !in SERVICE }
             ?: throw Invalid(Reason.BROKEN)
         val proto = o["protocol"]?.jsonPrimitive?.contentOrNull ?: "?"
-        val tagged = JsonObject(o + ("tag" to JsonPrimitive("proxy")) - "proxySettings")
+        val normalizedSettings = normalizeOutboundSettings(proto, o["settings"] as? JsonObject)
+        val tagged = JsonObject(
+            o + ("tag" to JsonPrimitive("proxy")) +
+                (if (normalizedSettings != null) mapOf("settings" to normalizedSettings) else emptyMap()) -
+                "proxySettings",
+        )
         val s = tagged["settings"] as? JsonObject
-        val addr = (s?.get("vnext") as? JsonArray ?: s?.get("servers") as? JsonArray)
-            ?.firstOrNull()?.let { it as? JsonObject }
-            ?.let { "${it["address"]?.jsonPrimitive?.contentOrNull}:${it["port"]?.jsonPrimitive?.contentOrNull}" }
+        val addr = if (s?.get("address") != null && s["port"] != null) {
+            "${s["address"]?.jsonPrimitive?.contentOrNull}:${s["port"]?.jsonPrimitive?.contentOrNull}"
+        } else {
+            (s?.get("vnext") as? JsonArray ?: s?.get("servers") as? JsonArray)
+                ?.firstOrNull()?.let { it as? JsonObject }
+                ?.let { "${it["address"]?.jsonPrimitive?.contentOrNull}:${it["port"]?.jsonPrimitive?.contentOrNull}" }
+        }
         val st = tagged["streamSettings"] as? JsonObject
         val sec = st?.get("security")?.jsonPrimitive?.contentOrNull?.takeIf { it != "none" }
         return Server(tagged, listOfNotNull(proto.uppercase(), addr, sec).joinToString(" · "))

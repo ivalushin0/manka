@@ -77,6 +77,15 @@ object Strategies {
             source = PresetSource.BUILTIN,
             template = compose(Engine.ZAPRET2, "--lua-desync=multisplit:pos=10:seqovl=1"),
         ),
+        Preset(
+            id = "builtin-zapret2-3", engine = Engine.ZAPRET2, name = "zapret2: wssize_fixer (16-20 KB)",
+            source = PresetSource.BUILTIN,
+            template = compose(
+                Engine.ZAPRET2,
+                "--payload=empty,tls_client_hello --lua-desync=wssize_fixer:wsize=1:scale=6" +
+                    " --payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld",
+            ),
+        ),
     )
 
     // ------------------------------------------------------------------ candidates

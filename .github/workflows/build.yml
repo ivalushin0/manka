@@ -53,9 +53,8 @@ jobs:
       - name: Build native binaries
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-          # Xray after v26.11.9 removed the legacy VLESS/Trojan/SS settings layout used by ProxyConfig.
-          # Keep the last validated version until the config generator is migrated and tested.
-          XRAY_TAG: v26.11.9
+          # ProxyConfig emits Xray v26.12+ flat settings and auto-normalizes legacy AmneziaVPN JSON.
+          XRAY_TAG: v26.12.22
         run: bash scripts/build-natives.sh build/natives
 
       - name: Version
@@ -126,7 +125,7 @@ jobs:
 
       - name: Check the proxy configs with Xray
         env:
-          XRAY_TAG: v26.11.9
+          XRAY_TAG: v26.12.22
         run: bash scripts/validate-proxy.sh app/build/proxy
 
   apk:
