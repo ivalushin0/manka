@@ -137,7 +137,8 @@ object Z1ToZ2 {
             legacy.getOrPut(o.name) { mutableListOf() } += o.value
         }
 
-        appendDup(out, legacy, index, ctx)
+        val anyProtocol = enabled(legacy, "dpi-desync-any-protocol")
+        appendDup(out, legacy, anyProtocol, index, ctx)
 
         val strategy = last(legacy, "dpi-desync")
         if (strategy.isNullOrBlank()) return out
@@ -147,7 +148,6 @@ object Z1ToZ2 {
             return out
         }
         val range = range(last(legacy, "dpi-desync-start"), last(legacy, "dpi-desync-cutoff"), index, ctx)
-        val anyProtocol = enabled(legacy, "dpi-desync-any-protocol")
         val skipNoSni = !legacy.containsKey("dpi-desync-skip-nosni") || enabled(legacy, "dpi-desync-skip-nosni")
         val common = commonArgs(legacy, "dpi-desync", index, ctx)
 
@@ -165,17 +165,27 @@ object Z1ToZ2 {
         return out
     }
 
-    private fun appendDup(out: MutableList<String>, legacy: Map<String, List<String?>>, index: Int, ctx: Ctx) {
+    private fun appendDup(
+        out: MutableList<String>,
+        legacy: Map<String, List<String?>>,
+        anyProtocol: Boolean,
+        index: Int,
+        ctx: Ctx,
+    ) {
         val repeats = last(legacy, "dup")
         if (repeats.isNullOrBlank()) return
         val range = range(last(legacy, "dup-start"), last(legacy, "dup-cutoff"), index, ctx)
         val args = commonArgs(legacy, "dup", index, ctx)
         args += "dir=out"
         args += "repeats=$repeats"
-        out += "--payload=all"
+        // Keep TCP handshake SYN/ACK packets untouched for normal HTTP/TLS profiles: emitting
+        // --payload=all with tcp_md5 duplicates SYN packets on port 80/443 and triggers CDN
+        // rate-limiting on unscoped profiles. Only raw/any-protocol or dup-replace needs all.
+        val replace = enabled(legacy, "dup-replace")
+        out += if (anyProtocol || replace) "--payload=all" else "--payload=known"
         out += fmt("out-range", range)
         out += luaDesync("send", args)
-        if (enabled(legacy, "dup-replace")) out += "--lua-desync=drop:dir=out"
+        if (replace) out += "--lua-desync=drop:dir=out"
     }
 
     private fun appendMode(

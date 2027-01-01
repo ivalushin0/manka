@@ -1,11 +1,13 @@
 package app.manka
 
+import app.manka.core.Applier
 import app.manka.core.Args
 import app.manka.core.NetLists
 import app.manka.core.Profiles
 import app.manka.core.ProxyConfig
 import app.manka.core.Service
 import app.manka.core.Services
+import app.manka.core.Z1ToZ2
 import app.manka.store.KitCleaner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -258,5 +260,45 @@ class CoreLogicTest {
         val meta = kit.walk().filter { it.isFile }.map { it.relativeTo(kit).invariantSeparatorsPath }.toSet()
         assertEquals(setOf("general.json", "README.md", "LICENSE.txt"), meta)
         kit.deleteRecursively()
+    }
+
+    @Test
+    fun z1ToZ2DupAvoidsEmptyHandshakeOnHttp() {
+        val r = Z1ToZ2.convert(
+            listOf(
+                "--filter-tcp=80",
+                "--dpi-desync=fake,multisplit",
+                "--dpi-desync-fooling=md5sig",
+                "--dup=2",
+                "--dup-fooling=md5sig",
+                "--dup-cutoff=n3",
+            ),
+        )
+        assertEquals(emptyList<String>(), r.errors)
+        val sendIdx = r.args.indexOfFirst { it.startsWith("--lua-desync=send:") }
+        assertTrue("expected --lua-desync=send", sendIdx > 1)
+        assertEquals("--out-range=<n3", r.args[sendIdx - 1])
+        assertEquals("--payload=known", r.args[sendIdx - 2])
+
+        // --dpi-desync-any-protocol or --dup-replace still keeps --payload=all
+        val rAny = Z1ToZ2.convert(
+            listOf("--filter-udp=1024-65535", "--dpi-desync=fake", "--dpi-desync-any-protocol=1", "--dup=2", "--dup-cutoff=n3"),
+        )
+        val sendAnyIdx = rAny.args.indexOfFirst { it.startsWith("--lua-desync=send:") }
+        assertEquals("--payload=all", rAny.args[sendAnyIdx - 2])
+
+        val rRep = Z1ToZ2.convert(
+            listOf("--filter-tcp=80", "--dpi-desync=fake", "--dup=2", "--dup-replace=1", "--dup-cutoff=n3"),
+        )
+        val sendRepIdx = rRep.args.indexOfFirst { it.startsWith("--lua-desync=send:") }
+        assertEquals("--payload=all", rRep.args[sendRepIdx - 2])
+    }
+
+    @Test
+    fun defaultExcludeCoversSamsungFota() {
+        val hosts = Applier.DEFAULT_EXCLUDE.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        assertTrue("ospserver.net" in hosts)
+        assertTrue("samsungdm.com" in hosts)
+        assertTrue("samsungdms.net" in hosts)
     }
 }
